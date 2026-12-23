@@ -6,17 +6,21 @@ package sk.vespal.visionc8.core
  */
 class PlateVote {
     private val seen = HashMap<String, Int>()
+    private var near = false
     var lastTryMs = 0L
     /** ukáže sa, až keď sa rovnako prečítala aspoň dvakrát a jasne prevažuje */
     var text: String? = null; private set
     val sure get() = (seen.values.maxOrNull() ?: 0) >= 4
 
-    fun add(raw: String) {
+    /** @param tiny malá tabuľka z diaľky: potrebuje viac rovnakých prečítaní */
+    fun add(raw: String, tiny: Boolean = false) {
         if (!valid(raw)) return
+        if (!tiny && !near) { near = true; seen.clear() }      // zblízka je čítanie presnejšie, začni odznova
+        if (tiny && near) return
         seen[raw] = (seen[raw] ?: 0) + 1
         val top = seen.maxByOrNull { it.value }!!
         val second = seen.filter { it.key != top.key }.values.maxOrNull() ?: 0
-        text = if (top.value >= 2 && top.value >= 2 * second) pretty(top.key) else null
+        text = if (top.value >= (if (near) 2 else 3) && top.value >= 2 * second) pretty(top.key) else if (seen.size == 1) text else null
     }
 
     companion object {

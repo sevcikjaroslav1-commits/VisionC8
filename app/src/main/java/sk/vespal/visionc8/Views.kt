@@ -9,7 +9,9 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
+import android.view.GestureDetector
 import android.view.MotionEvent
+import android.view.ScaleGestureDetector
 import android.view.View
 import java.util.Locale
 import kotlin.math.abs
@@ -68,6 +70,15 @@ class OverlayView(ctx: Context, private val prefs: Prefs, private val bold: Type
     var alarm = false
     var editing = false
     var onZone: () -> Unit = {}
+    var onPinch: (Float) -> Unit = {}
+    var onDoubleTap: () -> Unit = {}
+    private val pinch = ScaleGestureDetector(ctx, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+        override fun onScale(d: ScaleGestureDetector): Boolean { onPinch(d.scaleFactor); return true }
+    })
+    private val taps = GestureDetector(ctx, object : GestureDetector.SimpleOnGestureListener() {
+        override fun onDown(e: MotionEvent) = true
+        override fun onDoubleTap(e: MotionEvent): Boolean { onDoubleTap.invoke(); return true }
+    })
     private var downX = 0f
     private var downY = 0f
     private var zone = prefs.zone
@@ -91,21 +102,12 @@ class OverlayView(ctx: Context, private val prefs: Prefs, private val bold: Type
             c.drawRect(r, line)
             line.pathEffect = null
         }
-        val names = prefs.flag("names", true)
-        val trails = prefs.flag("trail", false)
         val plates = prefs.flag("plates", true)
         for (t in seen.sortedByDescending { it.distance ?: 999f }) {
             val l = sx(t.box.l); val r = sx(t.box.r); val top = sy(t.box.t); val bot = sy(t.box.b)
             line.color = t.color
-            if (trails && !t.kind.fixed && t.trail.size > 2) {
-                path.rewind()
-                t.trail.forEachIndexed { i, p -> if (i == 0) path.moveTo(sx(p[0]), sy(p[1])) else path.lineTo(sx(p[0]), sy(p[1])) }
-                line.strokeWidth = 1.8f * dp
-                c.drawPath(path, line)
-                line.strokeWidth = 3f * dp
-            }
             corners(c, l, top, r, bot)
-            val label = listOfNotNull(if (names) prefs.name(t) else null, t.distance?.let { meters(it) }).joinToString("  ")
+            val label = listOfNotNull(prefs.name(t), t.distance?.let { meters(it) }).joinToString("  ")
             if (label.isNotEmpty()) chip(c, label, (l + r) / 2, top - (CHIP + 4) * dp, t.color, BG)
             // číslo a ŠPZ blízkeho auta nesmú skončiť pod spodnou lištou
             val lines = (if (t.speed != null) 1 else 0) + (if (plates && t.plate != null) 1 else 0)
@@ -143,7 +145,7 @@ class OverlayView(ctx: Context, private val prefs: Prefs, private val bold: Type
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
-        if (!editing) return false
+        if (!editing) { pinch.onTouchEvent(e); taps.onTouchEvent(e); return true }
         val px = ((e.x - width / 2f) / scale / imgW + 0.5f).coerceIn(0f, 1f)
         val py = ((e.y - height / 2f) / scale / imgH + 0.5f).coerceIn(0f, 1f)
         when (e.actionMasked) {

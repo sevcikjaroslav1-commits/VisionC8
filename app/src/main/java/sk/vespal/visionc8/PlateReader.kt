@@ -15,8 +15,10 @@ import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import sk.vespal.visionc8.core.Crop
 import sk.vespal.visionc8.core.Decoder
 import sk.vespal.visionc8.core.Group
+import sk.vespal.visionc8.core.Pic
 import sk.vespal.visionc8.core.Track
 
 /**
@@ -27,35 +29,34 @@ class PlateReader(private val ctx: Context) {
     private val env = OrtEnvironment.getEnvironment()
     private val pool = Executors.newSingleThreadExecutor()
     private val busy = AtomicBoolean(false)
-    private val results = ConcurrentLinkedQueue<Triple<Int, String?, Float>>()
+    private val results = ConcurrentLinkedQueue<Result>()
+    private class Result(val id: Int, val text: String?, val plateW: Float, val boxW: Float)
     private var find: OrtSession? = null
     private var read: OrtSession? = null
     private var broken = false
     private val findIn = ByteBuffer.allocateDirect(3 * N * N * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
     private val readIn = ByteBuffer.allocateDirect(OW * OH * 3).order(ByteOrder.nativeOrder())
 
-    private class Crop(val px: ByteArray, val w: Int, val h: Int)
-
     /** Volá sa z vlákna rozpoznávania po každej snímke. */
-    fun step(rgba: ByteBuffer, stride: Int, w: Int, h: Int, tracks: List<Track>, nowMs: Long) {
-        while (true) { val r = results.poll() ?: break; tracks.firstOrNull { it.id == r.first }?.let { t -> t.plateRatio(r.third); r.second?.let { t.plate.add(it) } } }
+    fun step(pic: Pic, tracks: List<Track>, nowMs: Long) {
+        while (true) { val r = results.poll() ?: break; tracks.firstOrNull { it.id == r.id }?.let { t -> t.plateRatio(r.boxW / r.plateW); r.text?.let { t.plate.add(it, r.plateW < 52) } } }
         if (broken || busy.get()) return
         val t = tracks.filter {
             val moto = it.kind.group == Group.MOTO
-            (moto || Decoder.vehicle(it.kind)) && it.box.w >= (if (moto) 90 else 130) && nowMs - it.plate.lastTryMs > (if (it.plate.sure) 1500 else 0)
+            (moto || Decoder.vehicle(it.kind)) && it.box.w >= (if (moto) 80 else 112) && nowMs - it.plate.lastTryMs > (if (it.plate.sure) 1500 else 0)
         }.minByOrNull { it.plate.lastTryMs } ?: return
         t.plate.lastTryMs = nowMs
+        val w = pic.w; val h = pic.h
         val l = max(0, (t.box.l - 0.04f * t.box.w).toInt()); val r = min(w, (t.box.r + 0.04f * t.box.w).toInt())
         val top = max(0, t.box.t.toInt()); val bot = min(h, (t.box.b + 0.05f * t.box.h).toInt())
         val cw = r - l; val ch = bot - top
         if (cw < 20 || ch < 20) return
-        val px = ByteArray(cw * ch * 4)
-        for (y in 0 until ch) { rgba.position((top + y) * stride + l * 4); rgba.get(px, y * cw * 4, cw * 4) }
+        val cut = pic.crop(l, top, r, bot, 640)
         val id = t.id
         val wide = t.box.w
         busy.set(true)
         pool.execute {
-            try { plate(Crop(px, cw, ch))?.let { results.add(Triple(id, it.first, wide / it.second)) } }
+            try { plate(cut)?.let { results.add(Result(id, it.first, it.second * cut.step, wide)) } }
             catch (e: Throwable) { broken = true; Log.e("VisionC8", "citanie tabulky: " + e.javaClass.simpleName) }
             finally { busy.set(false) }
         }
@@ -97,7 +98,7 @@ class PlateReader(private val ctx: Context) {
         }
         l = max(0f, l); t = max(0f, t); r = min(c.w.toFloat(), r); b = min(c.h.toFloat(), b)
         // menšia tabuľka sa už nedá spoľahlivo prečítať
-        if (r - l < 44 || b - t < 9) return null
+        if (r - l < 37 || b - t < 7) return null
         val kx = (r - l) / OW; val ky = (b - t) / OH
         readIn.clear()
         for (y in 0 until OH) for (x in 0 until OW) for (k in 0..2)
@@ -137,7 +138,7 @@ class PlateReader(private val ctx: Context) {
         return (at(c, x0, y0, k) * (1 - wx) + at(c, x0 + 1, y0, k) * wx) * (1 - wy) + (at(c, x0, y0 + 1, k) * (1 - wx) + at(c, x0 + 1, y0 + 1, k) * wx) * wy
     }
 
-    private fun at(c: Crop, x: Int, y: Int, k: Int) = c.px[(y.coerceIn(0, c.h - 1) * c.w + x.coerceIn(0, c.w - 1)) * 4 + k].toInt() and 255
+    private fun at(c: Crop, x: Int, y: Int, k: Int) = c.px[(y.coerceIn(0, c.h - 1) * c.w + x.coerceIn(0, c.w - 1)) * 3 + k].toInt() and 255
 
     private companion object {
         const val N = 256

@@ -13,6 +13,7 @@ import kotlin.math.min
 import sk.vespal.visionc8.core.Decoder
 import sk.vespal.visionc8.core.Det
 import sk.vespal.visionc8.core.Group
+import sk.vespal.visionc8.core.Pic
 
 /** Rozpoznávanie objektov priamo v telefóne. Volá sa iba z jedného vlákna. */
 class Detector(private val ctx: Context) {
@@ -24,12 +25,12 @@ class Detector(private val ctx: Context) {
     private var loadedFor: Mode? = null
     private val input: FloatBuffer =
         ByteBuffer.allocateDirect(LONG * SHORT * 3 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
-    private var rows = ByteArray(0)
-    private var acc = IntArray(0)
     private var slow = 0
 
     /** priemerný čas jedného rozpoznania v ms */
     var avgMs = 0f; private set
+    /** priemerný čas prípravy obrazu v ms – pri 4K ukáže, či telefón stíha */
+    var fillMs = 0f; private set
     val precise get() = loaded == PRECISE
 
     private fun load(name: String) {
@@ -75,14 +76,17 @@ class Detector(private val ctx: Context) {
         }
     }
 
-    /** @param rgba obraz už otočený na výšku/šírku podľa displeja */
-    fun detect(rgba: ByteBuffer, stride: Int, w: Int, h: Int, groups: Set<Group>, mode: Mode): List<Det> {
+    fun detect(pic: Pic, groups: Set<Group>, mode: Mode): List<Det> {
         prepare(mode)
+        val w = pic.w; val h = pic.h
         val inW = if (w >= h) LONG else SHORT
         val inH = if (w >= h) SHORT else LONG
         val scale = min(inW.toFloat() / w, inH.toFloat() / h)
-        fill(rgba, stride, w, h, inW, inH, scale)
+        val t0 = System.nanoTime()
+        fill(pic, inW, inH, scale)
         val t = System.nanoTime()
+        val f = (t - t0) / 1e6f
+        fillMs = if (fillMs == 0f) f else fillMs + 0.1f * (f - fillMs)
         var found: List<Det> = emptyList()
         run(inW, inH) { found = Decoder.decode(it, inW, inH, scale, w, h, groups) }
         val ms = (System.nanoTime() - t) / 1e6f
@@ -95,37 +99,20 @@ class Detector(private val ctx: Context) {
         return found
     }
 
-    /** Zmenší obraz do vstupu modelu (poradie B, G, R, hodnoty 0–255). Pri zmenšovaní priemeruje body. */
-    private fun fill(src: ByteBuffer, stride: Int, w: Int, h: Int, inW: Int, inH: Int, scale: Float) {
+    /** Zmenší obraz do vstupu modelu (poradie B, G, R, hodnoty 0–255). */
+    private fun fill(pic: Pic, inW: Int, inH: Int, scale: Float) {
         val plane = inW * inH
-        val dw = min(inW, (w * scale + 0.01f).toInt())
-        val dh = min(inH, (h * scale + 0.01f).toInt())
-        val n = (1 / scale + 0.01f).toInt().coerceIn(1, 3)
-        if (rows.size < w * 4 * n) rows = ByteArray(w * 4 * n)
-        if (acc.size < dw * 3) acc = IntArray(dw * 3)
-        val colAt = IntArray(dw) { min(w - n, ((it + 0.5f) / scale - n / 2f + 0.5f).toInt().coerceAtLeast(0)) * 4 }
-        val div = 1f / (n * n)
-        for (y in 0 until inH) {
-            val at = y * inW
-            if (y < dh) {
-                val y0 = min(h - n, ((y + 0.5f) / scale - n / 2f + 0.5f).toInt().coerceAtLeast(0))
-                java.util.Arrays.fill(acc, 0)
-                for (j in 0 until n) {
-                    src.position((y0 + j) * stride)
-                    src.get(rows, 0, w * 4)
-                    for (x in 0 until dw) {
-                        var p = colAt[x]
-                        var r = 0; var g = 0; var b = 0
-                        for (i in 0 until n) {
-                            r += rows[p].toInt() and 255; g += rows[p + 1].toInt() and 255; b += rows[p + 2].toInt() and 255
-                            p += 4
-                        }
-                        acc[x * 3] += b; acc[x * 3 + 1] += g; acc[x * 3 + 2] += r
-                    }
-                }
-                for (c in 0..2) { val o = c * plane + at; for (x in 0 until dw) input.put(o + x, acc[x * 3 + c] * div) }
-            }
-            for (c in 0..2) for (x in (if (y < dh) dw else 0) until inW) input.put(c * plane + at + x, 114f)
+        val dw = min(inW, (pic.w * scale + 0.01f).toInt())
+        val dh = min(inH, (pic.h * scale + 0.01f).toInt())
+        val side = 1 / scale
+        for (y in 0 until inH) for (x in 0 until inW) {
+            val o = y * inW + x
+            if (x < dw && y < dh) {
+                val p = pic.area((x + 0.5f) * side, (y + 0.5f) * side, side)
+                input.put(o, (p and 255).toFloat())
+                input.put(plane + o, ((p shr 8) and 255).toFloat())
+                input.put(2 * plane + o, ((p shr 16) and 255).toFloat())
+            } else for (c in 0..2) input.put(c * plane + o, 114f)
         }
     }
 

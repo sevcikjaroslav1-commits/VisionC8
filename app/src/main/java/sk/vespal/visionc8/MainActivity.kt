@@ -62,6 +62,7 @@ import kotlin.math.roundToInt
 import sk.vespal.visionc8.core.Frame
 import sk.vespal.visionc8.core.GapWatch
 import sk.vespal.visionc8.core.Group
+import sk.vespal.visionc8.core.Pic
 import sk.vespal.visionc8.core.Track
 import sk.vespal.visionc8.core.Tracker
 
@@ -94,7 +95,12 @@ class MainActivity : ComponentActivity() {
     @Volatile private var focalRatio = 0.78f       // ohnisko / dlhšia strana obrazu
     @Volatile private var tab = Tab.DRIVE
     @Volatile private var groups: Set<Group> = emptySet()
-    @Volatile private var mode = Detector.Mode.AUTO
+    @Volatile private var zoom = 1f
+    private var zoomText: TextView? = null
+    private var zoomAt = 0L
+    /** najväčšie rozlíšenie, ktoré telefón stíha */
+    private var wanted = Size(3840, 2160)
+    private var checked = 0
     @Volatile private var resetWanted = false
 
     // iba na vlákne rozpoznávania
@@ -125,7 +131,6 @@ class MainActivity : ComponentActivity() {
         bold = resources.getFont(R.font.barlow_condensed_bold)
         semi = resources.getFont(R.font.barlow_semibold)
         groups = prefs.groups
-        mode = prefs.mode
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (Build.VERSION.SDK_INT in 30..34) window.setDecorFitsSystemWindows(false)
 
@@ -148,6 +153,8 @@ class MainActivity : ComponentActivity() {
             i
         }
         loadTestPhoto()
+        overlay.onPinch = { setZoom(zoom * it) }
+        overlay.onDoubleTap = { setZoom(if (zoom > 1.05f) 1f else 2f) }
         buildHud()
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -205,14 +212,28 @@ class MainActivity : ComponentActivity() {
 
     /** Iba skúšobná verzia: ak je v priečinku appky foto.jpg, rozpoznáva sa ona namiesto kamery. */
     private var testPhoto: Bitmap? = null
-    private var testPixels: ByteBuffer? = null
+    private var testPic: Pic? = null
 
     private fun loadTestPhoto() {
         if (!packageName.endsWith(".debug")) return
         val file = File(getExternalFilesDir(null) ?: return, "foto.jpg")
         if (!file.canRead()) return
         val b = BitmapFactory.decodeFile(file.path)?.copy(Bitmap.Config.ARGB_8888, false) ?: return
-        testPixels = ByteBuffer.allocateDirect(b.byteCount).also { b.copyPixelsToBuffer(it) }
+        // rovnaký formát, aký dáva kamera
+        val w = b.width and -2; val h = b.height and -2
+        val y = ByteBuffer.allocateDirect(w * h); val uv = ByteBuffer.allocateDirect(w * h / 2)
+        for (j in 0 until h) for (i in 0 until w) {
+            val c = b.getPixel(i, j); val r = (c shr 16) and 255; val g = (c shr 8) and 255; val bl = c and 255
+            y.put(j * w + i, (0.299f * r + 0.587f * g + 0.114f * bl).toInt().toByte())
+            if (i % 2 == 0 && j % 2 == 0) {
+                uv.put(j / 2 * w + i, (128 - 0.169f * r - 0.331f * g + 0.5f * bl).toInt().coerceIn(0, 255).toByte())
+                uv.put(j / 2 * w + i + 1, (128 + 0.5f * r - 0.419f * g - 0.081f * bl).toInt().coerceIn(0, 255).toByte())
+            }
+        }
+        uv.position(1)
+        val v = uv.slice()
+        uv.position(0)
+        testPic = Pic(y, uv, v, w, 1, w, 2, w, h, 0)
         testPhoto = b
         overlay.photo = b
     }
@@ -296,22 +317,29 @@ class MainActivity : ComponentActivity() {
             .setTargetRotation(rot).build()
         val ana = ImageAnalysis.Builder()
             .setResolutionSelector(ResolutionSelector.Builder().setAspectRatioStrategy(wide)
-                .setResolutionStrategy(ResolutionStrategy(Size(1920, 1080), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER)).build())
+                .setAllowedResolutionMode(ResolutionSelector.PREFER_HIGHER_RESOLUTION_OVER_CAPTURE_RATE)
+                .setResolutionStrategy(ResolutionStrategy(if (prefs.flag("small", false)) Size(1920, 1080) else wanted, ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER)).build())
             .setTargetRotation(rot)
             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-            .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
-            .setOutputImageRotationEnabled(true)
             .build()
         pre.setSurfaceProvider(preview.surfaceProvider)
         ana.setAnalyzer(worker) { analyze(it) }
         p.unbindAll()
         val sel = if (p.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)) CameraSelector.DEFAULT_BACK_CAMERA else CameraSelector.DEFAULT_FRONT_CAMERA
-        val cam = p.bindToLifecycle(this, sel, pre, ana)
+        val cam = try { p.bindToLifecycle(this, sel, pre, ana) } catch (e: IllegalArgumentException) {
+            if (wanted.width <= 1920) throw e
+            wanted = Size(1920, 1080)                    // telefón 4K naživo nedovolí
+            bind()
+            return
+        }
+        checked = 0
+        Log.i("VisionC8", "obraz: ${ana.resolutionInfo?.resolution}")
         camera = cam
         previewUse = pre
         analysisUse = ana
         readFocal(cam)
-        applyNight()
+        zoom = 1f
+        showZoom()
     }
 
     /** Skutočný uhol záberu z údajov kamery – bez neho by boli metre nesprávne. */
@@ -337,23 +365,31 @@ class MainActivity : ComponentActivity() {
         analysisUse?.targetRotation = r
     }
 
-    private fun applyNight() {
+    /** Priblíženie dvoma prstami; telefón s teleobjektívom ho použije sám. Metre sa prepočítajú. */
+    private fun setZoom(z: Float) {
         val cam = camera ?: return
-        val range = cam.cameraInfo.exposureState.exposureCompensationRange
-        val i = if (prefs.flag("night", false)) (range.upper * 0.6f).roundToInt() else 0
-        if (range.contains(i)) cam.cameraControl.setExposureCompensationIndex(i)
+        val st = cam.cameraInfo.zoomState.value ?: return
+        val v = z.coerceIn(1f.coerceIn(st.minZoomRatio, st.maxZoomRatio), minOf(st.maxZoomRatio, 10f))
+        if (kotlin.math.abs(v - zoom) < 0.02f) return
+        zoom = v
+        resetWanted = true
+        cam.cameraControl.setZoomRatio(v)
+        zoomAt = SystemClock.elapsedRealtime()
+        showZoom()
+    }
+
+    private fun showZoom() {
+        zoomText?.let { put(it, String.format(Locale.GERMANY, "%.1f×", zoom)); it.visibility = if (zoom > 1.05f) View.VISIBLE else View.GONE }
     }
 
     private var lastFrame = 0L
 
     /** Farba vozidiel – z karosérie pod oknami, voči jasu celej scény. */
-    private fun paint(tracks: List<Track>, px: ByteBuffer, stride: Int, w: Int, h: Int) {
+    private fun paint(tracks: List<Track>, pic: Pic) {
+        val w = pic.w; val h = pic.h
         val cars = tracks.filter { it.box.w >= 40 && (it.kind.group == Group.CAR || it.kind.group == Group.TRUCK) }
         if (cars.isEmpty()) return
-        val rgb = { x: Int, y: Int ->
-            val o = y * stride + x * 4
-            ((px.get(o).toInt() and 255) shl 16) or ((px.get(o + 1).toInt() and 255) shl 8) or (px.get(o + 2).toInt() and 255)
-        }
+        val rgb = { x: Int, y: Int -> pic.rgb(x, y) }
         val light = IntArray(24 * 14) { val p = rgb((it % 24) * (w - 1) / 23, (it / 24) * (h - 1) / 13); max((p shr 16) and 255, max((p shr 8) and 255, p and 255)) }
         light.sort()
         val ref = light[light.size * 9 / 10].toFloat()
@@ -366,19 +402,18 @@ class MainActivity : ComponentActivity() {
         try {
             val d = detector ?: Detector(applicationContext).also { detector = it }
             if (resetWanted) { resetWanted = false; tracker.reset() }
-            val photo = testPhoto
-            val w = photo?.width ?: img.width
-            val h = photo?.height ?: img.height
+            val pic = testPic ?: img.planes.let { p ->
+                Pic(p[0].buffer, p[1].buffer, p[2].buffer, p[0].rowStride, p[0].pixelStride, p[1].rowStride, p[1].pixelStride,
+                    img.width, img.height, img.imageInfo.rotationDegrees)
+            }
+            val w = pic.w; val h = pic.h
             val now = SystemClock.elapsedRealtime()
             val speed = ego.speed
             val head = ego.heading
-            val plane = img.planes[0]
-            val pixels = if (photo != null) testPixels!! else plane.buffer
-            val dets = d.detect(pixels, if (photo != null) w * 4 else plane.rowStride, w, h, groups, mode)
-            val tracks = tracker.update(dets, Frame(now, w, h, focalRatio * max(w, h), speed, head))
-            val step = if (photo != null) w * 4 else plane.rowStride
-            if (prefs.flag("paint", true)) paint(tracks, pixels, step, w, h)
-            if (prefs.flag("plates", true)) (plates ?: PlateReader(applicationContext).also { plates = it }).step(pixels, step, w, h, tracks, now)
+            val dets = d.detect(pic, groups, Detector.Mode.AUTO)
+            val tracks = tracker.update(dets, Frame(now, w, h, focalRatio * zoom * max(w, h), speed, head))
+            paint(tracks, pic)
+            if (prefs.flag("plates", true)) (plates ?: PlateReader(applicationContext).also { plates = it }).step(pic, tracks, now)
             val gap = if (tab == Tab.HOME) null else gapWatch.update(tracks, speed, now)
             var visitor: String? = null
             if (tab == Tab.HOME) {
@@ -393,6 +428,8 @@ class MainActivity : ComponentActivity() {
             val seen = tracks.map { Seen(it) }
             if (lastFrame > 0) { val f = 1000f / max(1L, now - lastFrame); fps += 0.1f * (f - fps) }
             lastFrame = now
+            // keď je obraz na tento telefón priveľký, sama prejdi na menší
+            if (++checked == 40 && d.fillMs > 55 && max(img.width, img.height) > 1920) main.post { wanted = Size(1920, 1080); prefs.save("small", true); bind() }
             main.post { show(seen, w, h, speed, gap, visitor) }
         } catch (e: Throwable) {
             Log.e("VisionC8", "rozpoznavanie", e)
@@ -497,7 +534,7 @@ class MainActivity : ComponentActivity() {
 
     private fun buildHud() {
         hud.removeAllViews()
-        bigRadar = null; miniRadar = null; speedText = null; gpsText = null; listBox = null; zonePanel = null
+        bigRadar = null; miniRadar = null; zoomText = null; speedText = null; gpsText = null; listBox = null; zonePanel = null
         val wide = resources.configuration.screenWidthDp > resources.configuration.screenHeightDp
         overlay.showZone = tab == Tab.HOME
         hud.setBackgroundColor(if (tab == Tab.RADAR) BG else 0)
@@ -509,6 +546,11 @@ class MainActivity : ComponentActivity() {
                 speedText = label("–", 48f, TEXT, bold).also { box.addView(it) }
                 gpsText = label("km/h", 13f, MUTED).also { box.addView(it) }
                 hud.addView(box, at(Gravity.TOP or Gravity.START))
+                zoomText = label("", 20f, TEXT, bold).also {
+                    it.background = round(GLASS, 14, EDGE); it.setPadding(px(14), px(10), px(14), px(10))
+                    hud.addView(it, at(Gravity.BOTTOM or if (wide) Gravity.CENTER_HORIZONTAL else Gravity.START, b = if (wide) 16 else 88))
+                }
+                showZoom()
                 miniRadar = RadarView(this, false, bold).also {
                     it.background = round(GLASS, 14, EDGE)
                     hud.addView(it, at(Gravity.BOTTOM or Gravity.END, b = if (wide) 12 else 88, w = px(128), h = px(128)))
@@ -645,16 +687,6 @@ class MainActivity : ComponentActivity() {
             col.addView(r)
         }
 
-        title(t("Presnosť", "Accuracy"))
-        val acc = LinearLayout(this)
-        for ((m, n) in listOf(Detector.Mode.AUTO to t("Automaticky", "Auto"), Detector.Mode.FAST to t("Rýchle", "Fast"), Detector.Mode.PRECISE to t("Presné", "Precise"))) {
-            val on = m == mode
-            acc.addView(button(n, if (on) TEXT else PANEL, if (on) BG else TEXT) { mode = m; prefs.mode = m; openSettings() }.apply { setPadding(px(4), 0, px(4), 0) },
-                LinearLayout.LayoutParams(0, px(48), 1f).apply { rightMargin = px(8) })
-        }
-        col.addView(acc)
-        col.addView(label(t("Presné vidí ďalej, ale viac hreje telefón.", "Precise sees further but heats the phone more."), 14f, MUTED).apply { setPadding(0, px(8), 0, 0) })
-
         fun row(key: String, def: Boolean, name: String, info: String, after: () -> Unit = {}) {
             val r = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; minimumHeight = px(64) }
             val words = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -668,16 +700,12 @@ class MainActivity : ComponentActivity() {
             col.addView(r)
         }
         title(t("Autá a motorky", "Cars and motorbikes"))
-        row("paint", true, t("Farba auta", "Car colour"), t("Napríklad Auto, červené", "For example Car, red"))
         row("plates", true, t("Čítať ŠPZ", "Read number plates"), t("Naživo zblízka, nič sa neukladá", "Live, at close range, nothing is stored"))
-        title(t("Zobrazenie a zvuk", "Display and sound"))
-        row("trail", false, t("Stopa pohybu", "Movement trail"), t("Čiara, kadiaľ objekt prešiel", "A line showing where the object went"))
-        row("names", true, t("Názvy objektov", "Object names"), t("Pri metroch ukáže aj Auto, Pes, Človek…", "Shows Car, Dog, Person… next to the distance"))
+        title(t("Zvuky", "Sounds"))
         row("gapSound", true, t("Zvuk pri malom odstupe", "Sound when too close"), t("Nad 30 km/h, keď je odstup pod 1,2 s", "Above 30 km/h when the gap is under 1.2 s"))
         row("zoneSound", true, t("Zvuk pri vstupe do zóny", "Sound when someone enters the zone"), t("Na obrazovke Doma", "On the Home screen"))
-        row("night", false, t("Nočný režim", "Night mode"), t("Zosvetlí obraz kamery", "Brightens the camera picture")) { applyNight() }
 
-        col.addView(label(t("Rozpoznávanie: ", "Recognition: ") + String.format(Locale.GERMANY, "%.0f", fps) + t("× za sekundu", "× per second"), 16f).apply { setPadding(0, px(18), 0, 0) })
+        col.addView(label(t("Rozpoznávanie: ", "Recognition: ") + String.format(Locale.GERMANY, "%.0f", fps) + t("× za sekundu, obraz ", "× per second, picture ") + (analysisUse?.resolutionInfo?.resolution?.toString() ?: "–"), 15f, MUTED).apply { setPadding(0, px(18), 0, 0) })
         val ver = packageManager.getPackageInfo(packageName, 0).versionName
         col.addView(label(t(
             "Metre a rýchlosť sú orientačný odhad, nie overené meradlo. Obraz ostáva v telefóne, ŠPZ sa nikam neukladajú.\n\nVisionC8 $ver · © VESPAL s. r. o.\nRozpoznávanie: YOLOX (Megvii, Apache 2.0) · ŠPZ: ankandrew (MIT) · Písmo: Barlow (OFL)",

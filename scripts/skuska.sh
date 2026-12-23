@@ -17,6 +17,7 @@ adb shell am start -W -n $A
 sleep 6; shot 0-uvod
 tap 820 1543
 sleep 20; both 1-kamera
+adb shell "input tap 540 1200; input tap 540 1200"; sleep 4; shot 1-zoom-na-vysku
 # skúšobná fotka s autom a vymyslenou ŠPZ
 adb root; sleep 4
 pip install -q pillow --break-system-packages; python3 scripts/foto.py test_014

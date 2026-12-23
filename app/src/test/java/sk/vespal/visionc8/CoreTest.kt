@@ -121,3 +121,33 @@ class PlateSizeTest {
         assertEquals(1.5f * 1000 / 240, o.single().distance!!, 0.3f)
     }
 }
+
+class PicTest {
+    /** Snímač 6×4: ľavý horný bod je červený, zvyšok sivý. */
+    private fun pic(rot: Int): sk.vespal.visionc8.core.Pic {
+        val sw = 6; val sh = 4
+        val y = java.nio.ByteBuffer.allocate(8 * sh); val u = java.nio.ByteBuffer.allocate(8 * 2); val v = java.nio.ByteBuffer.allocate(8 * 2)
+        for (i in 0 until y.capacity()) y.put(i, 100.toByte())
+        for (i in 0 until 16) { u.put(i, 128.toByte()); v.put(i, 128.toByte()) }
+        u.put(0, 90.toByte()); v.put(0, 240.toByte())
+        return sk.vespal.visionc8.core.Pic(y, u, v, 8, 1, 8, 2, sw, sh, rot)
+    }
+    private fun red(p: Int) = (p shr 16) > 200 && (p and 255) < 60
+
+    @Test fun otocenieSnimky() {
+        pic(0).let { assertEquals(6, it.w); assertTrue(red(it.rgb(0, 0))); assertTrue(!red(it.rgb(5, 0))) }
+        pic(90).let { assertEquals(4, it.w); assertEquals(6, it.h); assertTrue(red(it.rgb(3, 0))); assertTrue(!red(it.rgb(0, 0))) }
+        pic(180).let { assertTrue(red(it.rgb(5, 3))); assertTrue(!red(it.rgb(0, 0))) }
+        pic(270).let { assertTrue(red(it.rgb(0, 5))); assertTrue(!red(it.rgb(0, 0))) }
+        assertEquals(0x646464, pic(0).rgb(4, 3))
+        assertEquals(3, pic(0).crop(0, 0, 6, 4, 3).w)
+    }
+
+    @Test fun malaTabulkaPotrebujeTri() {
+        val p = sk.vespal.visionc8.core.PlateVote()
+        p.add("AA123BB", true); p.add("AA123BB", true); assertNull(p.text)
+        p.add("AA123BB", true); assertEquals("AA 123 BB", p.text)
+        p.add("AA128BB"); assertNull(p.text.takeIf { it == "AA 128 BB" })
+        p.add("AA128BB"); assertEquals("AA 128 BB", p.text)              // zblízka platí presnejšie čítanie
+    }
+}

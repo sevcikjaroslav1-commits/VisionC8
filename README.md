@@ -8,6 +8,8 @@ Natívna Android appka (Kotlin + CameraX), ktorá cez kameru naživo rozpoznáva
 
 ŠPZ áut a motoriek sa číta iba naživo z obrazu. Nikde sa neukladá, nezapisuje ani neposiela a zmizne spolu s vozidlom.
 
+Appka si sama zvolí najvyššie rozlíšenie (až 4K) aj model, ktorý telefón stíha. Priblíženie: dvoma prstami alebo dvojitým ťuknutím.
+
 Všetko beží v telefóne, appka nemá prístup na internet. Metre a rýchlosť sú **orientačný odhad**, nie overené meradlo.
 
 ## Inštalácia do telefónu
