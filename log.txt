@@ -1,0 +1,120 @@
+12-23 18:45:21.697  6637  6661 W CameraX : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-23 18:45:21.697  6637  6661 W CameraX : 	at java.lang.Thread.run(Thread.java:1012)
+12-23 18:45:21.697  6637  6661 W CameraX : Caused by: java.lang.IllegalArgumentException: No available camera can be found
+12-23 18:45:21.697  6637  6661 W CameraX : 	at u.q.c(Unknown Source:89)
+12-23 18:45:21.697  6637  6661 W CameraX : 	at w.F.a(Unknown Source:189)
+12-23 18:45:21.697  6637  6661 W CameraX : 	... 4 more
+12-23 18:45:22.201  6637  6661 W CameraX : Retry init. Start time 324817 current time 325328
+12-23 18:45:22.201  6637  6661 W CameraX : w.E: Expected camera missing from device.
+12-23 18:45:22.201  6637  6661 W CameraX : 	at w.F.a(Unknown Source:244)
+12-23 18:45:22.201  6637  6661 W CameraX : 	at u.s.run(Unknown Source:172)
+12-23 18:45:22.201  6637  6661 W CameraX : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-23 18:45:22.201  6637  6661 W CameraX : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-23 18:45:22.201  6637  6661 W CameraX : 	at java.lang.Thread.run(Thread.java:1012)
+12-23 18:45:22.201  6637  6661 W CameraX : Caused by: java.lang.IllegalArgumentException: No available camera can be found
+12-23 18:45:22.201  6637  6661 W CameraX : 	at u.q.c(Unknown Source:89)
+12-23 18:45:22.201  6637  6661 W CameraX : 	at w.F.a(Unknown Source:189)
+12-23 18:45:22.201  6637  6661 W CameraX : 	... 4 more
+12-23 18:45:22.706  6637  6661 W CameraX : Retry init. Start time 324817 current time 325833
+12-23 18:45:22.706  6637  6661 W CameraX : w.E: Expected camera missing from device.
+12-23 18:45:22.706  6637  6661 W CameraX : 	at w.F.a(Unknown Source:244)
+12-23 18:45:22.706  6637  6661 W CameraX : 	at u.s.run(Unknown Source:172)
+12-23 18:45:22.706  6637  6661 W CameraX : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-23 18:45:22.706  6637  6661 W CameraX : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-23 18:45:22.706  6637  6661 W CameraX : 	at java.lang.Thread.run(Thread.java:1012)
+12-23 18:45:22.706  6637  6661 W CameraX : Caused by: java.lang.IllegalArgumentException: No available camera can be found
+12-23 18:45:22.706  6637  6661 W CameraX : 	at u.q.c(Unknown Source:89)
+12-23 18:45:22.706  6637  6661 W CameraX : 	at w.F.a(Unknown Source:189)
+12-23 18:45:22.706  6637  6661 W CameraX : 	... 4 more
+12-23 18:45:23.211  6637  6661 W CameraX : Retry init. Start time 324817 current time 326337
+12-23 18:45:23.211  6637  6661 W CameraX : w.E: Expected camera missing from device.
+12-23 18:45:23.211  6637  6661 W CameraX : 	at w.F.a(Unknown Source:244)
+12-23 18:45:23.211  6637  6661 W CameraX : 	at u.s.run(Unknown Source:172)
+12-23 18:45:23.211  6637  6661 W CameraX : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-23 18:45:23.211  6637  6661 W CameraX : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-23 18:45:23.211  6637  6661 W CameraX : 	at java.lang.Thread.run(Thread.java:1012)
+12-23 18:45:23.211  6637  6661 W CameraX : Caused by: java.lang.IllegalArgumentException: No available camera can be found
+12-23 18:45:23.211  6637  6661 W CameraX : 	at u.q.c(Unknown Source:89)
+12-23 18:45:23.211  6637  6661 W CameraX : 	at w.F.a(Unknown Source:189)
+12-23 18:45:23.211  6637  6661 W CameraX : 	... 4 more
+12-23 18:45:23.714  6637  6661 W CameraX : Retry init. Start time 324817 current time 326841
+12-23 18:45:23.714  6637  6661 W CameraX : w.E: Expected camera missing from device.
+12-23 18:45:23.714  6637  6661 W CameraX : 	at w.F.a(Unknown Source:244)
+12-23 18:45:23.714  6637  6661 W CameraX : 	at u.s.run(Unknown Source:172)
+12-23 18:45:23.714  6637  6661 W CameraX : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-23 18:45:23.714  6637  6661 W CameraX : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-23 18:45:23.714  6637  6661 W CameraX : 	at java.lang.Thread.run(Thread.java:1012)
+12-23 18:45:23.714  6637  6661 W CameraX : Caused by: java.lang.IllegalArgumentException: No available camera can be found
+12-23 18:45:23.714  6637  6661 W CameraX : 	at u.q.c(Unknown Source:89)
+12-23 18:45:23.714  6637  6661 W CameraX : 	at w.F.a(Unknown Source:189)
+12-23 18:45:23.714  6637  6661 W CameraX : 	... 4 more
+12-23 18:45:24.219  6637  6661 W CameraX : Retry init. Start time 324817 current time 327345
+12-23 18:45:24.219  6637  6661 W CameraX : w.E: Expected camera missing from device.
+12-23 18:45:24.219  6637  6661 W CameraX : 	at w.F.a(Unknown Source:244)
+12-23 18:45:24.219  6637  6661 W CameraX : 	at u.s.run(Unknown Source:172)
+12-23 18:45:24.219  6637  6661 W CameraX : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-23 18:45:24.219  6637  6661 W CameraX : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-23 18:45:24.219  6637  6661 W CameraX : 	at java.lang.Thread.run(Thread.java:1012)
+12-23 18:45:24.219  6637  6661 W CameraX : Caused by: java.lang.IllegalArgumentException: No available camera can be found
+12-23 18:45:24.219  6637  6661 W CameraX : 	at u.q.c(Unknown Source:89)
+12-23 18:45:24.219  6637  6661 W CameraX : 	at w.F.a(Unknown Source:189)
+12-23 18:45:24.219  6637  6661 W CameraX : 	... 4 more
+12-23 18:45:24.723  6637  6661 W CameraX : Retry init. Start time 324817 current time 327850
+12-23 18:45:24.723  6637  6661 W CameraX : w.E: Expected camera missing from device.
+12-23 18:45:24.723  6637  6661 W CameraX : 	at w.F.a(Unknown Source:244)
+12-23 18:45:24.723  6637  6661 W CameraX : 	at u.s.run(Unknown Source:172)
+12-23 18:45:24.723  6637  6661 W CameraX : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-23 18:45:24.723  6637  6661 W CameraX : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-23 18:45:24.723  6637  6661 W CameraX : 	at java.lang.Thread.run(Thread.java:1012)
+12-23 18:45:24.723  6637  6661 W CameraX : Caused by: java.lang.IllegalArgumentException: No available camera can be found
+12-23 18:45:24.723  6637  6661 W CameraX : 	at u.q.c(Unknown Source:89)
+12-23 18:45:24.723  6637  6661 W CameraX : 	at w.F.a(Unknown Source:189)
+12-23 18:45:24.723  6637  6661 W CameraX : 	... 4 more
+12-23 18:45:25.228  6637  6661 W CameraX : Retry init. Start time 324817 current time 328354
+12-23 18:45:25.228  6637  6661 W CameraX : w.E: Expected camera missing from device.
+12-23 18:45:25.228  6637  6661 W CameraX : 	at w.F.a(Unknown Source:244)
+12-23 18:45:25.228  6637  6661 W CameraX : 	at u.s.run(Unknown Source:172)
+12-23 18:45:25.228  6637  6661 W CameraX : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-23 18:45:25.228  6637  6661 W CameraX : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-23 18:45:25.228  6637  6661 W CameraX : 	at java.lang.Thread.run(Thread.java:1012)
+12-23 18:45:25.228  6637  6661 W CameraX : Caused by: java.lang.IllegalArgumentException: No available camera can be found
+12-23 18:45:25.228  6637  6661 W CameraX : 	at u.q.c(Unknown Source:89)
+12-23 18:45:25.228  6637  6661 W CameraX : 	at w.F.a(Unknown Source:189)
+12-23 18:45:25.228  6637  6661 W CameraX : 	... 4 more
+12-23 18:45:25.732  6637  6661 W CameraX : Retry init. Start time 324817 current time 328859
+12-23 18:45:25.732  6637  6661 W CameraX : w.E: Expected camera missing from device.
+12-23 18:45:25.732  6637  6661 W CameraX : 	at w.F.a(Unknown Source:244)
+12-23 18:45:25.732  6637  6661 W CameraX : 	at u.s.run(Unknown Source:172)
+12-23 18:45:25.732  6637  6661 W CameraX : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-23 18:45:25.732  6637  6661 W CameraX : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-23 18:45:25.732  6637  6661 W CameraX : 	at java.lang.Thread.run(Thread.java:1012)
+12-23 18:45:25.732  6637  6661 W CameraX : Caused by: java.lang.IllegalArgumentException: No available camera can be found
+12-23 18:45:25.732  6637  6661 W CameraX : 	at u.q.c(Unknown Source:89)
+12-23 18:45:25.732  6637  6661 W CameraX : 	at w.F.a(Unknown Source:189)
+12-23 18:45:25.732  6637  6661 W CameraX : 	... 4 more
+12-23 18:45:26.237  6637  6661 W CameraX : Retry init. Start time 324817 current time 329363
+12-23 18:45:26.237  6637  6661 W CameraX : w.E: Expected camera missing from device.
+12-23 18:45:26.237  6637  6661 W CameraX : 	at w.F.a(Unknown Source:244)
+12-23 18:45:26.237  6637  6661 W CameraX : 	at u.s.run(Unknown Source:172)
+12-23 18:45:26.237  6637  6661 W CameraX : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-23 18:45:26.237  6637  6661 W CameraX : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-23 18:45:26.237  6637  6661 W CameraX : 	at java.lang.Thread.run(Thread.java:1012)
+12-23 18:45:26.237  6637  6661 W CameraX : Caused by: java.lang.IllegalArgumentException: No available camera can be found
+12-23 18:45:26.237  6637  6661 W CameraX : 	at u.q.c(Unknown Source:89)
+12-23 18:45:26.237  6637  6661 W CameraX : 	at w.F.a(Unknown Source:189)
+12-23 18:45:26.237  6637  6661 W CameraX : 	... 4 more
+12-23 18:45:26.741  6637  6661 W CameraX : Retry init. Start time 324817 current time 329868
+12-23 18:45:26.741  6637  6661 W CameraX : w.E: Expected camera missing from device.
+12-23 18:45:26.741  6637  6661 W CameraX : 	at w.F.a(Unknown Source:244)
+12-23 18:45:26.741  6637  6661 W CameraX : 	at u.s.run(Unknown Source:172)
+12-23 18:45:26.741  6637  6661 W CameraX : 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-23 18:45:26.741  6637  6661 W CameraX : 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-23 18:45:26.741  6637  6661 W CameraX : 	at java.lang.Thread.run(Thread.java:1012)
+12-23 18:45:26.741  6637  6661 W CameraX : Caused by: java.lang.IllegalArgumentException: No available camera can be found
+12-23 18:45:26.741  6637  6661 W CameraX : 	at u.q.c(Unknown Source:89)
+12-23 18:45:26.741  6637  6661 W CameraX : 	at w.F.a(Unknown Source:189)
+12-23 18:45:26.741  6637  6661 W CameraX : 	... 4 more
+12-23 18:45:27.245  6637  6661 E CameraX : The device might underreport the amount of the cameras. Finish the initialize task since we are already reaching the maximum number of retries.
+12-23 18:45:27.250  6637  6637 I VisionC8: obraz: 1280x720
+12-23 18:45:27.250  6637  6637 I VisionC8: ohnisko: 0.390625
+12-23 18:45:29.729  6637  6701 I VisionC8: presny model: 354 ms
