@@ -66,6 +66,8 @@ class OverlayView(ctx: Context, private val prefs: Prefs, private val bold: Type
     private var imgW = 16f
     private var imgH = 9f
     var showZone = false
+    /** výška spodných panelov, pod ktoré sa nesmú schovať čísla */
+    var reserve = 84
     var photo: Bitmap? = null
     var alarm = false
     var editing = false
@@ -111,7 +113,7 @@ class OverlayView(ctx: Context, private val prefs: Prefs, private val bold: Type
             if (label.isNotEmpty()) chip(c, label, (l + r) / 2, top - (CHIP + 4) * dp, t.color, BG)
             // číslo a ŠPZ blízkeho auta nesmú skončiť pod spodnou lištou
             val lines = (if (t.speed != null) 1 else 0) + (if (plates && t.plate != null) 1 else 0)
-            var y = min(bot + 4 * dp, height - 84 * dp - lines * (CHIP + 3) * dp)
+            var y = min(bot + 4 * dp, height - reserve * dp - lines * (CHIP + 3) * dp)
             t.speed?.let { chip(c, kmh(it), (l + r) / 2, y, BG, if (t.still) WHITE else GREEN); y += (CHIP + 3) * dp }
             if (plates) t.plate?.let { chip(c, it, (l + r) / 2, y, WHITE, BG, 11 * dp) }
         }

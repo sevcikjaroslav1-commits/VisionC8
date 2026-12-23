@@ -369,6 +369,7 @@ class MainActivity : ComponentActivity() {
     private fun setZoom(z: Float) {
         val cam = camera ?: return
         val st = cam.cameraInfo.zoomState.value ?: return
+        Log.i("VisionC8", "priblizenie: $z z ${st.maxZoomRatio}")
         val v = z.coerceIn(1f.coerceIn(st.minZoomRatio, st.maxZoomRatio), minOf(st.maxZoomRatio, 10f))
         if (kotlin.math.abs(v - zoom) < 0.02f) return
         zoom = v
@@ -539,6 +540,7 @@ class MainActivity : ComponentActivity() {
         overlay.showZone = tab == Tab.HOME
         hud.setBackgroundColor(if (tab == Tab.RADAR) BG else 0)
         overlay.editing = false
+        overlay.reserve = if (wide) 84 else if (tab == Tab.DRIVE) 224 else if (tab == Tab.HOME) 312 else 84
 
         when (tab) {
             Tab.DRIVE -> {
@@ -631,7 +633,7 @@ class MainActivity : ComponentActivity() {
         if (now - listAt < 400) return
         listAt = now
         l.removeAllViews()
-        val near = seen.filter { it.distance != null }.sortedBy { it.distance }.take(8)
+        val near = seen.filter { it.distance != null || it.plate != null }.sortedBy { it.distance ?: 0f }.take(8)
         l.addView(label(t("Okolo teba: ", "Around you: ") + near.size, 26f, TEXT, bold).apply { setPadding(0, 0, 0, px(8)) })
         for (s in near) {
             val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, px(5), 0, px(5)) }
@@ -642,7 +644,7 @@ class MainActivity : ComponentActivity() {
             row.addView(words, LinearLayout.LayoutParams(0, -2, 1f))
             if (prefs.flag("plates", true)) s.plate?.let { row.addView(plateView(it)) }
             row.addView(label(s.speed?.let { kmh(it) } ?: "", 17f, if (s.still) WHITE else GREEN, bold).apply { gravity = Gravity.END }, LinearLayout.LayoutParams(px(66), -2))
-            row.addView(label(meters(s.distance!!), 21f, TEXT, bold).apply { gravity = Gravity.END }, LinearLayout.LayoutParams(px(52), -2))
+            row.addView(label(s.distance?.let { meters(it) } ?: t("blízko", "near"), 21f, TEXT, bold).apply { gravity = Gravity.END }, LinearLayout.LayoutParams(px(52), -2))
             l.addView(row)
         }
     }

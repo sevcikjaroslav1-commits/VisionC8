@@ -5,7 +5,7 @@ A=$P/sk.vespal.visionc8.MainActivity
 mkdir -p snimky
 shot() { adb exec-out screencap -p > "snimky/$1.png"; }
 tap() { adb shell input tap $1 $2; sleep 4; }          # súradnice pre pixel_6 na výšku
-turn() { if [ $1 = 1 ]; then adb emu sensor set acceleration 9.81:0:0; else adb emu sensor set acceleration 0:9.81:0; fi; sleep 7; }
+turn() { if [ $1 = 1 ]; then adb emu sensor set acceleration 9.81:0:0; else adb emu sensor set acceleration 0:9.81:0; fi; sleep 14; }
 both() { shot "$1"; turn 1; shot "$1-na-sirku"; turn 0; }
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb shell settings put system accelerometer_rotation 1
@@ -17,7 +17,7 @@ adb shell am start -W -n $A
 sleep 6; shot 0-uvod
 tap 820 1543
 sleep 20; both 1-kamera
-adb shell "input tap 540 1200; input tap 540 1200"; sleep 4; shot 1-zoom-na-vysku
+adb shell "input tap 540 1200 & input tap 540 1200 & wait"; sleep 4; shot 1-zoom-na-vysku
 # skúšobná fotka s autom a vymyslenou ŠPZ
 adb root; sleep 4
 pip install -q pillow --break-system-packages; python3 scripts/foto.py test_014
