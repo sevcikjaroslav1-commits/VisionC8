@@ -88,7 +88,7 @@ class OverlayView(ctx: Context, private val prefs: Prefs, private val bold: Type
             c.drawRect(r, line)
             line.pathEffect = null
         }
-        val names = prefs.flag("names", false)
+        val names = prefs.flag("names", true)
         for (t in seen.sortedByDescending { it.distance ?: 999f }) {
             val l = sx(t.box.l); val r = sx(t.box.r); val top = sy(t.box.t); val bot = sy(t.box.b)
             line.color = t.color
@@ -192,7 +192,8 @@ class RadarView(ctx: Context, private val big: Boolean, private val bold: Typefa
                 val a = meters(d)
                 val b = t.speed?.let { "  " + kmh(it) } ?: ""
                 val wa = text.measureText(a)
-                val tx = if (t.side >= -0.5f) x + 13 * dp else x - 13 * dp - wa - text.measureText(b)
+                val off = if (t.vehicle) max(3.5f * dp, 0.95f * m) + 6 * dp else 13 * dp
+                val tx = if (t.side >= -0.5f) x + off else x - off - wa - text.measureText(b)
                 text.color = t.color
                 c.drawText(a, tx, y, text)
                 text.color = if (t.still) WHITE else GREEN

@@ -615,7 +615,7 @@ class MainActivity : ComponentActivity() {
             r.setOnClickListener { s.toggle() }
             col.addView(r)
         }
-        row("names", false, t("Názvy objektov", "Object names"), t("Pri metroch ukáže aj Auto, Pes, Človek…", "Shows Car, Dog, Person… next to the distance"))
+        row("names", true, t("Názvy objektov", "Object names"), t("Pri metroch ukáže aj Auto, Pes, Človek…", "Shows Car, Dog, Person… next to the distance"))
         row("gapSound", true, t("Zvuk pri malom odstupe", "Sound when too close"), t("Nad 30 km/h, keď je odstup pod 1,2 s", "Above 30 km/h when the gap is under 1.2 s"))
         row("zoneSound", true, t("Zvuk pri vstupe do zóny", "Sound when someone enters the zone"), t("Na obrazovke Doma", "On the Home screen"))
         row("night", false, t("Nočný režim", "Night mode"), t("Zosvetlí obraz kamery", "Brightens the camera picture")) { applyNight() }
