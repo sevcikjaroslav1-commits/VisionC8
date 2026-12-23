@@ -109,3 +109,15 @@ class PlateAndPaintTest {
         assertEquals("sivé", f(0x888C8E)!!.it); assertEquals("zelené", f(0x2E7D46)!!.it)
     }
 }
+
+class PlateSizeTest {
+    @Test fun autoOznaceneAkoNakladiakSaOpravi() {
+        val t = Tracker(); var o = emptyList<Track>()
+        for (i in 0..20) {
+            o = t.update(listOf(Det(Box(500f, 200f, 800f, 440f), Kinds[7]!!, 0.8f)), Frame(1000L + i * 80, 1280, 720, 1000f, 0f, 0f))
+            if (i == 8) o.single().plateRatio(3.3f)
+        }
+        assertEquals("Auto", o.single().kind.sk)
+        assertEquals(1.5f * 1000 / 240, o.single().distance!!, 0.3f)
+    }
+}

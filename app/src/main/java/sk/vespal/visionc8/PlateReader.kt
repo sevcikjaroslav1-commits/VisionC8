@@ -27,7 +27,7 @@ class PlateReader(private val ctx: Context) {
     private val env = OrtEnvironment.getEnvironment()
     private val pool = Executors.newSingleThreadExecutor()
     private val busy = AtomicBoolean(false)
-    private val results = ConcurrentLinkedQueue<Pair<Int, String>>()
+    private val results = ConcurrentLinkedQueue<Triple<Int, String?, Float>>()
     private var find: OrtSession? = null
     private var read: OrtSession? = null
     private var broken = false
@@ -38,7 +38,7 @@ class PlateReader(private val ctx: Context) {
 
     /** Volá sa z vlákna rozpoznávania po každej snímke. */
     fun step(rgba: ByteBuffer, stride: Int, w: Int, h: Int, tracks: List<Track>, nowMs: Long) {
-        while (true) { val r = results.poll() ?: break; tracks.firstOrNull { it.id == r.first }?.plate?.add(r.second) }
+        while (true) { val r = results.poll() ?: break; tracks.firstOrNull { it.id == r.first }?.let { t -> t.plateRatio(r.third); r.second?.let { t.plate.add(it) } } }
         if (broken || busy.get()) return
         val t = tracks.filter {
             val moto = it.kind.group == Group.MOTO
@@ -52,9 +52,10 @@ class PlateReader(private val ctx: Context) {
         val px = ByteArray(cw * ch * 4)
         for (y in 0 until ch) { rgba.position((top + y) * stride + l * 4); rgba.get(px, y * cw * 4, cw * 4) }
         val id = t.id
+        val wide = t.box.w
         busy.set(true)
         pool.execute {
-            try { plate(Crop(px, cw, ch))?.let { results.add(id to it) } }
+            try { plate(Crop(px, cw, ch))?.let { results.add(Triple(id, it.first, wide / it.second)) } }
             catch (e: Throwable) { broken = true; Log.e("VisionC8", "citanie tabulky: " + e.javaClass.simpleName) }
             finally { busy.set(false) }
         }
@@ -68,7 +69,8 @@ class PlateReader(private val ctx: Context) {
         return env.createSession(ctx.assets.open(name).use { it.readBytes() }, o)
     }
 
-    private fun plate(c: Crop): String? {
+    /** Text (ak je čitateľný) a šírka tabuľky v bodoch. */
+    private fun plate(c: Crop): Pair<String?, Float>? {
         val f = find ?: open("plate_find.onnx").also { find = it }
         val s = min(N.toFloat() / c.w, N.toFloat() / c.h)
         val dw = (c.w * s).roundToInt(); val dh = (c.h * s).roundToInt()
@@ -115,10 +117,10 @@ class PlateReader(private val ctx: Context) {
                         for (a in ABC.indices) z += exp(out.get(slot * ABC.length + a) - mx)
                         p = 1 / z
                     }
-                    if (p < 0.6f) return null
+                    if (p < 0.6f) return null to (r - l)
                     if (ABC[m] != '_') sb.append(ABC[m])
                 }
-                return sb.toString()
+                return sb.toString() to (r - l)
             }
         }
     }

@@ -107,7 +107,9 @@ class OverlayView(ctx: Context, private val prefs: Prefs, private val bold: Type
             corners(c, l, top, r, bot)
             val label = listOfNotNull(if (names) prefs.name(t) else null, t.distance?.let { meters(it) }).joinToString("  ")
             if (label.isNotEmpty()) chip(c, label, (l + r) / 2, top - (CHIP + 4) * dp, t.color, BG)
-            var y = bot + 4 * dp
+            // číslo a ŠPZ blízkeho auta nesmú skončiť pod spodnou lištou
+            val lines = (if (t.speed != null) 1 else 0) + (if (plates && t.plate != null) 1 else 0)
+            var y = min(bot + 4 * dp, height - 84 * dp - lines * (CHIP + 3) * dp)
             t.speed?.let { chip(c, kmh(it), (l + r) / 2, y, BG, if (t.still) WHITE else GREEN); y += (CHIP + 3) * dp }
             if (plates) t.plate?.let { chip(c, it, (l + r) / 2, y, WHITE, BG, 11 * dp) }
         }
@@ -116,7 +118,7 @@ class OverlayView(ctx: Context, private val prefs: Prefs, private val bold: Type
     private fun chip(c: Canvas, s: String, cx: Float, top: Float, bg: Int, fg: Int, strip: Float = 0f) {
         val w = text.measureText(s) + 16 * dp + strip
         val left = (cx - w / 2).coerceIn(0f, max(0f, width - w))
-        val y = top.coerceIn(0f, max(0f, height - CHIP * dp))
+        val y = top.coerceIn(8 * dp, max(8 * dp, height - CHIP * dp))
         fill.color = bg
         val r = 5 * dp
         c.drawRoundRect(left, y, left + w, y + CHIP * dp, r, r, fill)

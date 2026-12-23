@@ -57,6 +57,18 @@ class Track(val id: Int, d: Det, f: Frame) {
         return box.moved(vx * dt, vy * dt)
     }
 
+    private var small = false
+
+    /**
+     * Tabuľka je široká 52 cm, takže prezradí skutočnú šírku vozidla. Zblízka si model často
+     * mýli auto s nákladiakom; ak je „nákladiak“ užší ako asi 2,2 m, je to auto.
+     */
+    fun plateRatio(boxToPlate: Float) {
+        if (small || !Decoder.vehicle(kind) || boxToPlate !in 2.4f..4.3f) return
+        small = true
+        if (kind.id != 2) { kind = Kinds[2]!!; distance = null; hist.clear(); smooth = null; speed = null }
+    }
+
     fun update(d: Det, f: Frame) {
         val dt = ((f.timeMs - lastMs) / 1000f).coerceAtLeast(0.01f)
         val a = 0.5f
@@ -67,7 +79,7 @@ class Track(val id: Int, d: Det, f: Frame) {
         box = Box(mix(box.l, d.box.l, k), mix(box.t, d.box.t, k), mix(box.r, d.box.r, k), mix(box.b, d.box.b, k))
         votes[d.kind] = (votes[d.kind] ?: 0f) + d.score
         val top = votes.maxByOrNull { it.value }!!.key
-        if (top !== kind) { kind = top; hist.clear(); smooth = null; speed = null }
+        if (top !== kind && !small) { kind = top; hist.clear(); smooth = null; speed = null }
         hits++
         lastMs = f.timeMs
         measure(f)
