@@ -4,7 +4,7 @@ Natívna Android appka (Kotlin + CameraX), ktorá cez kameru naživo rozpoznáva
 
 - **Jazda**: živý obraz, farba auta, ŠPZ naživo, vlastná rýchlosť z GPS, malý odstup, malý radar
 - **Radar**: pohľad zhora a zoznam objektov
-- **Doma**: nakreslíš si zónu a appka upozorní, keď do nej vojde človek, zviera alebo auto
+- **Doma**: kamera a malý radar; tlačidlom Zóna si nakreslíš miesto a appka upozorní, keď doň vojde človek, zviera alebo auto
 
 ŠPZ áut a motoriek sa číta iba naživo z obrazu. Nikde sa neukladá, nezapisuje ani neposiela a zmizne spolu s vozidlom.
 

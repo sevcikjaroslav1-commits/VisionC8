@@ -48,6 +48,8 @@ class Seen(
     val vehicle get() = Decoder.vehicle(kind)
     /** Auto priamo pred nami má žltú farbu, ostatné farbu svojej skupiny. */
     val color get() = if (vehicle && distance != null && abs(side) < 1.4f) YELLOW else kind.group.color
+    /** farba na radare: vozidlá svoju, všetko ostatné červené */
+    val dot get() = if (vehicle) color else RED
     val still get() = (speed ?: 0f) < 0.5f
 }
 
@@ -152,7 +154,7 @@ class OverlayView(ctx: Context, private val prefs: Prefs, private val bold: Type
         val py = ((e.y - height / 2f) / scale / imgH + 0.5f).coerceIn(0f, 1f)
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> { downX = px; downY = py }
-            MotionEvent.ACTION_MOVE -> { zone = RectF(min(downX, px), min(downY, py), max(downX, px), max(downY, py)); invalidate() }
+            MotionEvent.ACTION_MOVE -> { zone = RectF(min(downX, px), min(downY, py), max(downX, px), max(downY, py)); showZone = true; invalidate() }
             MotionEvent.ACTION_UP -> {
                 if (zone.width() < 0.04f || zone.height() < 0.04f) zone = prefs.zone else prefs.zone = zone
                 editing = false
@@ -210,7 +212,7 @@ class RadarView(ctx: Context, private val big: Boolean, private val bold: Typefa
             if (d > range) continue
             val x = cx + t.side * m
             val y = cy - d * m
-            fill.color = t.color
+            fill.color = t.dot
             if (t.vehicle) {
                 val w = max(3.5f * dp, 0.95f * m)
                 val len = max(6f * dp, (if (t.kind.height > 2) 8f else 4.3f) * m)
@@ -234,7 +236,7 @@ class RadarView(ctx: Context, private val big: Boolean, private val bold: Typefa
                 val wa = text.measureText(a)
                 val off = if (t.vehicle) max(3.5f * dp, 0.95f * m) + 6 * dp else 13 * dp
                 val tx = if (t.side >= -0.5f) x + off else x - off - wa - text.measureText(b)
-                text.color = t.color
+                text.color = t.dot
                 c.drawText(a, tx, y, text)
                 text.color = if (t.still) WHITE else GREEN
                 c.drawText(b, tx + wa, y, text)

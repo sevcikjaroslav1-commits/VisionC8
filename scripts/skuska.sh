@@ -29,6 +29,7 @@ adb shell am start -W -n $A
 sleep 25; both 2-jazda
 tap 540 2287; both 3-radar
 tap 813 2287; both 4-doma
+tap 110 230; adb shell input swipe 250 700 850 1500 900; sleep 6; shot 4-zona
 tap 985 230; both 5-nastavenia
 adb logcat -d > /tmp/log.txt
 grep -E " VisionC8|FATAL|E AndroidRuntime|CameraX" /tmp/log.txt | tail -120 > snimky/log.txt

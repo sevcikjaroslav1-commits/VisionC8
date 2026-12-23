@@ -25,6 +25,8 @@ class Track(val id: Int, d: Det, f: Frame) {
     var box = d.box; private set
     var kind = d.kind; private set
     var hits = 1; private set
+    /** priemerná istota rozpoznania 0–1 */
+    var sure = d.score; private set
     var lastMs = f.timeMs; private set
     /** vzdialenosť v metroch; null = nedá sa rozumne odhadnúť */
     var distance: Float? = null; private set
@@ -81,6 +83,7 @@ class Track(val id: Int, d: Det, f: Frame) {
         val top = votes.maxByOrNull { it.value }!!.key
         if (top !== kind && !small) { kind = top; hist.clear(); smooth = null; speed = null }
         hits++
+        sure += 0.2f * (d.score - sure)
         lastMs = f.timeMs
         measure(f)
     }

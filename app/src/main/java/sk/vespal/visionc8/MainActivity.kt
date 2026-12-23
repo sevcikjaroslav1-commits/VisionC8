@@ -53,8 +53,6 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import java.io.File
 import java.nio.ByteBuffer
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
 import kotlin.math.max
@@ -115,8 +113,8 @@ class MainActivity : ComponentActivity() {
     private var alarmUntil = 0L
     private var range = 10f
     private var rangeAt = 0L
-    private var zonePanel: View? = null
-    private val events = ArrayList<String>()
+    private var zoneButton: TextView? = null
+    private var visitorName = ""
     private var askedCamera = false
     private var status = ""
 
@@ -140,7 +138,7 @@ class MainActivity : ComponentActivity() {
         preview.scaleType = PreviewView.ScaleType.FILL_CENTER
         preview.implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         overlay = OverlayView(this, prefs, bold)
-        overlay.onZone = { zonePanel?.visibility = View.VISIBLE }
+        overlay.onZone = { prefs.save("zoneOn", true); buildZone() }
         hud = FrameLayout(this)
         root.addView(preview, full())
         root.addView(overlay, full())
@@ -411,18 +409,18 @@ class MainActivity : ComponentActivity() {
             val now = SystemClock.elapsedRealtime()
             val speed = ego.speed
             val head = ego.heading
-            val dets = d.detect(pic, groups, Detector.Mode.AUTO)
+            val dets = d.detect(pic, if (tab == Tab.HOME) groups - Group.ROAD else groups, Detector.Mode.AUTO)
             val tracks = tracker.update(dets, Frame(now, w, h, focalRatio * zoom * max(w, h), speed, head))
             paint(tracks, pic)
             if (prefs.flag("plates", true)) (plates ?: PlateReader(applicationContext).also { plates = it }).step(pic, tracks, now)
             val gap = if (tab == Tab.HOME) null else gapWatch.update(tracks, speed, now)
             var visitor: String? = null
-            if (tab == Tab.HOME) {
+            if (tab == Tab.HOME && prefs.flag("zoneOn", false)) {
                 val z = prefs.zone
                 for (k in tracks) {
                     val inside = z.contains(k.box.cx / w, (k.box.b - 0.05f * k.box.h) / h)
                     k.inZone = if (inside) k.inZone + 1 else 0
-                    if (k.inZone == 3 && (k.kind.group == Group.PERSON || k.kind.group == Group.ANIMAL || k.kind.group == Group.CAR))
+                    if (k.inZone == 5 && k.sure > 0.55f && (k.kind.group == Group.PERSON || k.kind.group == Group.ANIMAL || k.kind.group == Group.CAR))
                         visitor = prefs.name(k.kind)
                 }
             }
@@ -447,10 +445,8 @@ class MainActivity : ComponentActivity() {
         val now = SystemClock.elapsedRealtime()
         if (visitor != null) {
             alarmUntil = now + 5000
-            events.add(0, SimpleDateFormat("HH:mm:ss", Locale.GERMANY).format(Date()) + "  " + visitor)
-            while (events.size > 30) events.removeAt(events.size - 1)
+            visitorName = visitor
             if (prefs.flag("zoneSound", true)) beep(ToneGenerator.TONE_PROP_ACK, 350)
-            fillEvents()
         }
         overlay.alarm = now < alarmUntil
         overlay.show(seen, w, h)
@@ -464,7 +460,7 @@ class MainActivity : ComponentActivity() {
         put(gpsText, if (speed == null) t("hľadám GPS", "no GPS yet") else "km/h")
         status = when {
             gap != null -> t("Malý odstup: ", "Too close: ") + String.format(Locale.GERMANY, "%.1f s", gap)
-            tab == Tab.HOME && now < alarmUntil -> t("V zóne: ", "In zone: ") + (events.firstOrNull()?.substringAfter("  ") ?: "")
+            tab == Tab.HOME && now < alarmUntil -> t("V zóne: ", "In zone: ") + visitorName
             overlay.editing -> t("Ťahaj prstom po obraze", "Drag on the picture")
             else -> ""
         }
@@ -533,14 +529,29 @@ class MainActivity : ComponentActivity() {
         addView(label(s, 17f, BG, bold).apply { setPadding(px(6), px(3), px(7), px(3)) })
     }
 
+    private fun addMini(wide: Boolean) {
+        miniRadar = RadarView(this, false, bold).also {
+            it.background = round(GLASS, 14, EDGE)
+            hud.addView(it, at(Gravity.BOTTOM or Gravity.END, b = if (wide) 12 else 88, w = px(128), h = px(128)))
+        }
+    }
+
+    /** Zóna je vypnutá, kým si ju používateľ nenakreslí. */
+    private fun buildZone() {
+        val on = prefs.flag("zoneOn", false)
+        overlay.showZone = tab == Tab.HOME && on
+        zoneButton?.text = if (on || overlay.editing) t("Zrušiť zónu", "Remove zone") else t("Zóna", "Zone")
+        overlay.invalidate()
+    }
+
     private fun buildHud() {
         hud.removeAllViews()
-        bigRadar = null; miniRadar = null; zoomText = null; speedText = null; gpsText = null; listBox = null; zonePanel = null
+        bigRadar = null; miniRadar = null; zoomText = null; speedText = null; gpsText = null; listBox = null; zoneButton = null
         val wide = resources.configuration.screenWidthDp > resources.configuration.screenHeightDp
-        overlay.showZone = tab == Tab.HOME
+        overlay.showZone = tab == Tab.HOME && prefs.flag("zoneOn", false)
         hud.setBackgroundColor(if (tab == Tab.RADAR) BG else 0)
         overlay.editing = false
-        overlay.reserve = if (wide) 84 else if (tab == Tab.DRIVE) 224 else if (tab == Tab.HOME) 312 else 84
+        overlay.reserve = if (wide || tab == Tab.RADAR) 84 else 224
 
         when (tab) {
             Tab.DRIVE -> {
@@ -553,10 +564,7 @@ class MainActivity : ComponentActivity() {
                     hud.addView(it, at(Gravity.BOTTOM or if (wide) Gravity.CENTER_HORIZONTAL else Gravity.START, b = if (wide) 16 else 88))
                 }
                 showZoom()
-                miniRadar = RadarView(this, false, bold).also {
-                    it.background = round(GLASS, 14, EDGE)
-                    hud.addView(it, at(Gravity.BOTTOM or Gravity.END, b = if (wide) 12 else 88, w = px(128), h = px(128)))
-                }
+                addMini(wide)
             }
             Tab.RADAR -> {
                 val back = LinearLayout(this).apply { orientation = if (wide) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL; setBackgroundColor(BG); isClickable = true }
@@ -575,19 +583,13 @@ class MainActivity : ComponentActivity() {
                 hud.addView(back, full())
             }
             Tab.HOME -> {
-                val side = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = round(GLASS, 14, EDGE); setPadding(px(16), px(14), px(16), px(14)) }
-                side.addView(label(t("Dnes v zóne", "In the zone today"), 24f, TEXT, bold))
-                val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-                listBox = list
-                side.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, px(if (wide) 130 else 96)).apply { topMargin = px(8) })
-                zonePanel = side
-                button(t("Nakresliť zónu", "Draw zone"), TEXT, BG) {
-                    overlay.editing = true
-                    side.visibility = View.GONE
-                }.also { side.addView(it, LinearLayout.LayoutParams(-1, px(48)).apply { topMargin = px(8) }) }
-                if (wide) hud.addView(side, at(Gravity.TOP or Gravity.END, tp = 72, w = px(220)))
-                else hud.addView(side, at(Gravity.BOTTOM or Gravity.START, b = 88, w = -1))
-                fillEvents()
+                addMini(wide)
+                val on = prefs.flag("zoneOn", false)
+                zoneButton = button(if (on) t("Zrušiť zónu", "Remove zone") else t("Zóna", "Zone"), GLASS, TEXT) {
+                    if (overlay.showZone || overlay.editing) { overlay.editing = false; prefs.save("zoneOn", false) }
+                    else overlay.editing = true
+                    buildZone()
+                }.also { it.background = round(GLASS, 12, EDGE); hud.addView(it, at(Gravity.TOP or Gravity.START)) }
             }
         }
 
@@ -618,14 +620,6 @@ class MainActivity : ComponentActivity() {
         hud.addView(nav, at(Gravity.BOTTOM or if (wide) Gravity.START else Gravity.CENTER_HORIZONTAL))
     }
 
-    private fun fillEvents() {
-        if (tab != Tab.HOME) return
-        val l = listBox ?: return
-        l.removeAllViews()
-        if (events.isEmpty()) l.addView(label(t("Zatiaľ nikto", "Nobody yet"), 15f, MUTED))
-        for (e in events) l.addView(label(e, 15f).apply { setPadding(0, px(4), 0, px(4)) })
-    }
-
     private var listAt = 0L
     private fun fillRadarList(seen: List<Seen>) {
         val l = listBox ?: return
@@ -637,7 +631,7 @@ class MainActivity : ComponentActivity() {
         l.addView(label(t("Okolo teba: ", "Around you: ") + near.size, 26f, TEXT, bold).apply { setPadding(0, 0, 0, px(8)) })
         for (s in near) {
             val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, px(5), 0, px(5)) }
-            row.addView(View(this).apply { background = round(s.color, 3) }, LinearLayout.LayoutParams(px(10), px(28)).apply { rightMargin = px(11) })
+            row.addView(View(this).apply { background = round(s.dot, 3) }, LinearLayout.LayoutParams(px(10), px(28)).apply { rightMargin = px(11) })
             val words = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             words.addView(label(prefs.name(s), 16f).apply { maxLines = 1 })
             words.addView(label(course(s), 13f, MUTED).apply { setPadding(0, px(2), 0, 0) })
