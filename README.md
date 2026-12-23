@@ -2,9 +2,11 @@
 
 Natívna Android appka (Kotlin + CameraX), ktorá cez kameru naživo rozpoznáva a sleduje objekty. **Nad objektom** ukazuje vzdialenosť v metroch, **pod objektom** rýchlosť (0 km/h = stojí).
 
-- **Jazda**: živý obraz, vlastná rýchlosť z GPS, malý odstup, počítadlo, malý radar
+- **Jazda**: živý obraz, farba auta, ŠPZ naživo, vlastná rýchlosť z GPS, malý odstup, malý radar
 - **Radar**: pohľad zhora a zoznam objektov
 - **Doma**: nakreslíš si zónu a appka upozorní, keď do nej vojde človek, zviera alebo auto
+
+ŠPZ áut a motoriek sa číta iba naživo z obrazu. Nikde sa neukladá, nezapisuje ani neposiela a zmizne spolu s vozidlom.
 
 Všetko beží v telefóne, appka nemá prístup na internet. Metre a rýchlosť sú **orientačný odhad**, nie overené meradlo.
 
@@ -15,6 +17,6 @@ Každý push do `main` zostaví APK a dá ho do **Releases**. V telefóne stiahn
 So secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` vznikne aj podpísaný `.aab`.
 
 ## Použité diela
-Model YOLOX-Tiny a YOLOX-Nano © Megvii, Apache 2.0 (upravený na premenlivú veľkosť vstupu) · ONNX Runtime, MIT · písmo Barlow, SIL OFL
+Model YOLOX-Tiny a YOLOX-Nano © Megvii, Apache 2.0 (upravený na premenlivú veľkosť vstupu) · hľadanie a čítanie ŠPZ © ankandrew, MIT · ONNX Runtime, MIT · písmo Barlow, SIL OFL
 
 Balík: `sk.vespal.visionc8` · © VESPAL s. r. o.

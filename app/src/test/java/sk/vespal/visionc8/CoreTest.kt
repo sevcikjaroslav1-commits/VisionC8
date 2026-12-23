@@ -88,3 +88,24 @@ class CoreTest {
         assertEquals(1, Decoder.nms(listOf(a, b)).size)
     }
 }
+
+class PlateAndPaintTest {
+    @Test fun spzAzPoDvochRovnakych() {
+        val p = sk.vespal.visionc8.core.PlateVote()
+        p.add("AA123BB"); assertNull(p.text)
+        p.add("AA123BB"); assertEquals("AA 123 BB", p.text)
+        p.add("AAAAA"); p.add("12"); assertEquals("AA 123 BB", p.text)
+        p.add("AA128BB"); p.add("AA128BB"); assertNull(p.text)          // nejednoznačné -> radšej nič
+    }
+
+    @Test fun farby() {
+        fun f(rgb: Int): sk.vespal.visionc8.core.Paint? {
+            val v = sk.vespal.visionc8.core.PaintVote()
+            repeat(5) { v.add(Box(10f, 10f, 200f, 150f), 300, 200, 230f) { _, _ -> rgb } }
+            return v.best
+        }
+        assertEquals("červené", f(0xB9382B)!!.it); assertEquals("modré", f(0x2F62A0)!!.it)
+        assertEquals("biele", f(0xE9EDEC)!!.it); assertEquals("čierne", f(0x15181A)!!.it)
+        assertEquals("sivé", f(0x888C8E)!!.it); assertEquals("zelené", f(0x2E7D46)!!.it)
+    }
+}

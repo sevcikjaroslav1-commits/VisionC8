@@ -31,5 +31,11 @@ class Prefs(ctx: Context) {
 
     fun t(slovak: String, english: String) = if (sk) slovak else english
     fun name(k: Kind) = t(k.sk, k.en)
+    /** „Auto, červené“ – farba len pri vozidlách a iba keď je istá */
+    fun name(s: Seen): String {
+        val p = if (s.vehicle && flag("paint", true)) s.paint else null
+        val n = name(s.kind)
+        return if (p == null) n else "$n, " + t(if (s.kind.group == Group.CAR) p.it else p.he, p.en)
+    }
     fun name(g: Group) = t(g.sk, g.en)
 }

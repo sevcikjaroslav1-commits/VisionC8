@@ -31,6 +31,7 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.Switch
@@ -61,6 +62,7 @@ import kotlin.math.roundToInt
 import sk.vespal.visionc8.core.Frame
 import sk.vespal.visionc8.core.GapWatch
 import sk.vespal.visionc8.core.Group
+import sk.vespal.visionc8.core.Track
 import sk.vespal.visionc8.core.Tracker
 
 class MainActivity : ComponentActivity() {
@@ -80,7 +82,6 @@ class MainActivity : ComponentActivity() {
     private var miniRadar: RadarView? = null
     private var speedText: TextView? = null
     private var gpsText: TextView? = null
-    private var countText: TextView? = null
     private var banner: TextView? = null
     private var listBox: LinearLayout? = null
 
@@ -99,6 +100,8 @@ class MainActivity : ComponentActivity() {
     // iba na vlákne rozpoznávania
     private var detector: Detector? = null
     private val tracker = Tracker()
+    private var plates: PlateReader? = null
+    @Volatile private var fps = 0f
     private val gapWatch = GapWatch()
 
     private var tone: ToneGenerator? = null
@@ -185,6 +188,7 @@ class MainActivity : ComponentActivity() {
         (getSystemService(Context.DISPLAY_SERVICE) as DisplayManager).unregisterDisplayListener(displays)
         analysisUse?.clearAnalyzer()
         worker.shutdown()
+        plates?.close()
         tone?.release()
         super.onDestroy()
     }
@@ -292,7 +296,7 @@ class MainActivity : ComponentActivity() {
             .setTargetRotation(rot).build()
         val ana = ImageAnalysis.Builder()
             .setResolutionSelector(ResolutionSelector.Builder().setAspectRatioStrategy(wide)
-                .setResolutionStrategy(ResolutionStrategy(Size(1280, 720), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER)).build())
+                .setResolutionStrategy(ResolutionStrategy(Size(1920, 1080), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER)).build())
             .setTargetRotation(rot)
             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
             .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
@@ -340,6 +344,23 @@ class MainActivity : ComponentActivity() {
         if (range.contains(i)) cam.cameraControl.setExposureCompensationIndex(i)
     }
 
+    private var lastFrame = 0L
+
+    /** Farba vozidiel – z karosérie pod oknami, voči jasu celej scény. */
+    private fun paint(tracks: List<Track>, px: ByteBuffer, stride: Int, w: Int, h: Int) {
+        val cars = tracks.filter { it.box.w >= 40 && (it.kind.group == Group.CAR || it.kind.group == Group.TRUCK) }
+        if (cars.isEmpty()) return
+        val rgb = { x: Int, y: Int ->
+            val o = y * stride + x * 4
+            ((px.get(o).toInt() and 255) shl 16) or ((px.get(o + 1).toInt() and 255) shl 8) or (px.get(o + 2).toInt() and 255)
+        }
+        val light = IntArray(24 * 14) { val p = rgb((it % 24) * (w - 1) / 23, (it / 24) * (h - 1) / 13); max((p shr 16) and 255, max((p shr 8) and 255, p and 255)) }
+        light.sort()
+        val ref = light[light.size * 9 / 10].toFloat()
+        if (ref < 70) return                             // príliš tma, farba by bola vymyslená
+        for (t in cars) t.paint.add(t.box, w, h, max(90f, ref), rgb)
+    }
+
     /** Beží na vlákne rozpoznávania. */
     private fun analyze(img: ImageProxy) {
         try {
@@ -355,6 +376,9 @@ class MainActivity : ComponentActivity() {
             val pixels = if (photo != null) testPixels!! else plane.buffer
             val dets = d.detect(pixels, if (photo != null) w * 4 else plane.rowStride, w, h, groups, mode)
             val tracks = tracker.update(dets, Frame(now, w, h, focalRatio * max(w, h), speed, head))
+            val step = if (photo != null) w * 4 else plane.rowStride
+            if (prefs.flag("paint", true)) paint(tracks, pixels, step, w, h)
+            if (prefs.flag("plates", true)) (plates ?: PlateReader(applicationContext).also { plates = it }).step(pixels, step, w, h, tracks, now)
             val gap = if (tab == Tab.HOME) null else gapWatch.update(tracks, speed, now)
             var visitor: String? = null
             if (tab == Tab.HOME) {
@@ -367,9 +391,9 @@ class MainActivity : ComponentActivity() {
                 }
             }
             val seen = tracks.map { Seen(it) }
-            val counts = HashMap(tracker.counts)
-            val fps = 1000f / max(1f, d.avgMs)
-            main.post { show(seen, w, h, speed, gap, visitor, counts, fps) }
+            if (lastFrame > 0) { val f = 1000f / max(1L, now - lastFrame); fps += 0.1f * (f - fps) }
+            lastFrame = now
+            main.post { show(seen, w, h, speed, gap, visitor) }
         } catch (e: Throwable) {
             Log.e("VisionC8", "rozpoznavanie", e)
             main.post { status = t("Rozpoznávanie zlyhalo: ", "Recognition failed: ") + e.javaClass.simpleName; showBanner() }
@@ -380,7 +404,7 @@ class MainActivity : ComponentActivity() {
 
     // ---------- zobrazenie ----------
 
-    private fun show(seen: List<Seen>, w: Int, h: Int, speed: Float?, gap: Float?, visitor: String?, counts: Map<Group, Int>, fps: Float) {
+    private fun show(seen: List<Seen>, w: Int, h: Int, speed: Float?, gap: Float?, visitor: String?) {
         if (isDestroyed) return
         val now = SystemClock.elapsedRealtime()
         if (visitor != null) {
@@ -399,10 +423,7 @@ class MainActivity : ComponentActivity() {
         bigRadar?.let { it.range = range; it.show(seen) }
         if (tab == Tab.RADAR) fillRadarList(seen)
         put(speedText, speed?.let { (it * 3.6f).roundToInt().toString() } ?: "–")
-        put(gpsText, if (speed == null) t("km/h · hľadám GPS", "km/h · no GPS yet") else t("km/h z GPS", "km/h from GPS"))
-        put(countText, listOf(Group.CAR, Group.TRUCK, Group.PERSON).joinToString("   ") { "${prefs.name(it)} ${counts[it] ?: 0}" } +
-            "   ·   " + String.format(Locale.GERMANY, "%.0f/s", fps))
-        countText?.visibility = View.VISIBLE
+        put(gpsText, if (speed == null) t("hľadám GPS", "no GPS yet") else "km/h")
         status = when {
             gap != null -> t("Malý odstup: ", "Too close: ") + String.format(Locale.GERMANY, "%.1f s", gap)
             tab == Tab.HOME && now < alarmUntil -> t("V zóne: ", "In zone: ") + (events.firstOrNull()?.substringAfter("  ") ?: "")
@@ -435,7 +456,7 @@ class MainActivity : ComponentActivity() {
 
     private fun round(color: Int, radius: Int = 12, stroke: Int = 0) = GradientDrawable().apply {
         setColor(color); cornerRadius = radius * dp
-        if (stroke != 0) setStroke(px(2), stroke)
+        if (stroke != 0) setStroke(px(if (stroke == EDGE) 1 else 2), stroke)
     }
 
     private fun label(s: String, size: Float, color: Int = TEXT, face: Typeface = semi) = TextView(this).apply {
@@ -453,9 +474,30 @@ class MainActivity : ComponentActivity() {
         setOnClickListener { click() }
     }
 
+    private fun icon(v: TextView, res: Int, color: Int, side: Boolean) {
+        val d = getDrawable(res)!!.mutate()
+        d.setTint(color)
+        if (side) v.setCompoundDrawablesWithIntrinsicBounds(d, null, null, null) else v.setCompoundDrawablesWithIntrinsicBounds(null, d, null, null)
+        v.compoundDrawablePadding = px(if (side) 8 else 2)
+    }
+
+    private fun course(s: Seen) = when {
+        s.speed == null -> t("meriam…", "measuring…")
+        s.still -> t("stojí", "standing")
+        s.course < 0 -> t("oproti", "oncoming")
+        s.course > 0 -> t("ide tvojím smerom", "going your way")
+        else -> t("v pohybe", "moving")
+    }
+
+    private fun plateView(s: String): View = LinearLayout(this).apply {
+        background = round(WHITE, 4)
+        addView(View(this@MainActivity).apply { background = round(0xFF2456B8.toInt(), 4) }, LinearLayout.LayoutParams(px(9), -1))
+        addView(label(s, 17f, BG, bold).apply { setPadding(px(6), px(3), px(7), px(3)) })
+    }
+
     private fun buildHud() {
         hud.removeAllViews()
-        bigRadar = null; miniRadar = null; speedText = null; gpsText = null; countText = null; listBox = null; zonePanel = null
+        bigRadar = null; miniRadar = null; speedText = null; gpsText = null; listBox = null; zonePanel = null
         val wide = resources.configuration.screenWidthDp > resources.configuration.screenHeightDp
         overlay.showZone = tab == Tab.HOME
         hud.setBackgroundColor(if (tab == Tab.RADAR) BG else 0)
@@ -463,18 +505,13 @@ class MainActivity : ComponentActivity() {
 
         when (tab) {
             Tab.DRIVE -> {
-                val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = round(BG); setPadding(px(14), px(8), px(14), px(9)) }
-                speedText = label("–", 46f, TEXT, bold).also { box.addView(it) }
+                val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = round(GLASS, 14, EDGE); setPadding(px(16), px(9), px(16), px(10)) }
+                speedText = label("–", 48f, TEXT, bold).also { box.addView(it) }
                 gpsText = label("km/h", 13f, MUTED).also { box.addView(it) }
                 hud.addView(box, at(Gravity.TOP or Gravity.START))
                 miniRadar = RadarView(this, false, bold).also {
-                    it.background = round(BG)
-                    hud.addView(it, at(Gravity.BOTTOM or Gravity.END, b = if (wide) 12 else 118, w = px(128), h = px(128)))
-                }
-                countText = label("", 14f).also {
-                    it.visibility = View.GONE
-                    it.background = round(BG); it.setPadding(px(12), px(9), px(12), px(9))
-                    hud.addView(it, at(Gravity.BOTTOM or Gravity.START, b = 76))
+                    it.background = round(GLASS, 14, EDGE)
+                    hud.addView(it, at(Gravity.BOTTOM or Gravity.END, b = if (wide) 12 else 88, w = px(128), h = px(128)))
                 }
             }
             Tab.RADAR -> {
@@ -485,17 +522,17 @@ class MainActivity : ComponentActivity() {
                 bigRadar = radar
                 val sc = ScrollView(this).apply { addView(list); setPadding(px(16), px(16), px(16), 0) }
                 if (wide) {
-                    back.addView(sc, LinearLayout.LayoutParams(px(270), -1).apply { bottomMargin = px(72) })
+                    back.addView(sc, LinearLayout.LayoutParams(px(330), -1).apply { bottomMargin = px(80) })
                     back.addView(radar, LinearLayout.LayoutParams(0, -1, 1f))
                 } else {
                     back.addView(sc, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = px(52) })
-                    back.addView(radar, LinearLayout.LayoutParams(-1, 0, 1.3f).apply { bottomMargin = px(76) })
+                    back.addView(radar, LinearLayout.LayoutParams(-1, 0, 1.3f).apply { bottomMargin = px(84) })
                 }
                 hud.addView(back, full())
             }
             Tab.HOME -> {
-                val side = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = round(BG); setPadding(px(14), px(12), px(14), px(12)) }
-                side.addView(label(t("Kto vošiel do zóny", "Who entered the zone"), 18f, TEXT, bold))
+                val side = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = round(GLASS, 14, EDGE); setPadding(px(16), px(14), px(16), px(14)) }
+                side.addView(label(t("Dnes v zóne", "In the zone today"), 24f, TEXT, bold))
                 val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                 listBox = list
                 side.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, px(if (wide) 130 else 96)).apply { topMargin = px(8) })
@@ -505,22 +542,34 @@ class MainActivity : ComponentActivity() {
                     side.visibility = View.GONE
                 }.also { side.addView(it, LinearLayout.LayoutParams(-1, px(48)).apply { topMargin = px(8) }) }
                 if (wide) hud.addView(side, at(Gravity.TOP or Gravity.END, tp = 72, w = px(220)))
-                else hud.addView(side, at(Gravity.BOTTOM or Gravity.START, b = 76, w = -1))
+                else hud.addView(side, at(Gravity.BOTTOM or Gravity.START, b = 88, w = -1))
                 fillEvents()
             }
         }
 
-        hud.addView(button(t("Nastavenia", "Settings"), if (tab == Tab.RADAR) PANEL else BG, TEXT) { openSettings() }, at(Gravity.TOP or Gravity.END))
-        banner = label("", 18f, BG).apply {
-            background = round(YELLOW); setPadding(px(16), px(11), px(16), px(11)); visibility = View.GONE
+        val gear = ImageView(this).apply {
+            setImageResource(R.drawable.ic_settings)
+            scaleType = ImageView.ScaleType.CENTER
+            background = round(if (tab == Tab.RADAR) PANEL else GLASS, 12, EDGE)
+            contentDescription = t("Nastavenia", "Settings")
+            isFocusable = true
+            setOnClickListener { openSettings() }
         }
-        hud.addView(banner, at(Gravity.TOP or Gravity.CENTER_HORIZONTAL, tp = if (wide) 12 else 116))
+        hud.addView(gear, at(Gravity.TOP or Gravity.END, w = px(48), h = px(48)))
+        banner = label("", 18f, BG).apply {
+            background = round(YELLOW); setPadding(px(13), px(11), px(16), px(11)); visibility = View.GONE; icon(this, R.drawable.ic_warn, BG, true)
+        }
+        hud.addView(banner, at(Gravity.TOP or Gravity.CENTER_HORIZONTAL, tp = if (wide) 12 else 122))
         showBanner()
 
-        val nav = LinearLayout(this).apply { background = round(if (tab == Tab.RADAR) PANEL else BG); setPadding(px(4), px(4), px(4), px(4)) }
-        for ((k, n) in listOf(Tab.DRIVE to t("Jazda", "Drive"), Tab.RADAR to "Radar", Tab.HOME to t("Doma", "Home"))) {
+        val nav = LinearLayout(this).apply { background = round(if (tab == Tab.RADAR) PANEL else GLASS, 14, EDGE); setPadding(px(4), px(4), px(4), px(4)) }
+        for ((k, n, pic) in listOf(Triple(Tab.DRIVE, t("Jazda", "Drive"), R.drawable.ic_drive), Triple(Tab.RADAR, "Radar", R.drawable.ic_radar), Triple(Tab.HOME, t("Doma", "Home"), R.drawable.ic_home))) {
             val on = k == tab
-            nav.addView(button(n, if (on) TEXT else 0, if (on) BG else TEXT) { if (tab != k) { tab = k; status = ""; alarmUntil = 0; buildHud() } })
+            nav.addView(button(n, if (on) TEXT else 0, if (on) BG else TEXT) { if (tab != k) { tab = k; status = ""; alarmUntil = 0; buildHud() } }.apply {
+                textSize = 13f
+                setPadding(0, px(5), 0, px(5))
+                icon(this, pic, if (on) BG else TEXT, false)
+            }, LinearLayout.LayoutParams(px(if (wide) 78 else 104), px(54)))
         }
         hud.addView(nav, at(Gravity.BOTTOM or if (wide) Gravity.START else Gravity.CENTER_HORIZONTAL))
     }
@@ -541,13 +590,17 @@ class MainActivity : ComponentActivity() {
         listAt = now
         l.removeAllViews()
         val near = seen.filter { it.distance != null }.sortedBy { it.distance }.take(8)
-        l.addView(label(t("Objekty pred tebou: ", "Objects ahead: ") + near.size, 22f, TEXT, bold).apply { setPadding(0, 0, 0, px(8)) })
+        l.addView(label(t("Okolo teba: ", "Around you: ") + near.size, 26f, TEXT, bold).apply { setPadding(0, 0, 0, px(8)) })
         for (s in near) {
-            val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, px(6), 0, px(6)) }
-            row.addView(View(this).apply { background = round(s.color, 3) }, LinearLayout.LayoutParams(px(12), px(12)).apply { rightMargin = px(10) })
-            row.addView(label("${prefs.name(s.kind)} ${s.id}", 16f), LinearLayout.LayoutParams(0, -2, 1f))
-            row.addView(label(s.speed?.let { kmh(it) } ?: "", 15f, if (s.still) WHITE else GREEN).apply { setPadding(0, 0, px(12), 0) })
-            row.addView(label(meters(s.distance!!), 20f, TEXT, bold))
+            val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, px(5), 0, px(5)) }
+            row.addView(View(this).apply { background = round(s.color, 3) }, LinearLayout.LayoutParams(px(10), px(28)).apply { rightMargin = px(11) })
+            val words = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            words.addView(label(prefs.name(s), 16f).apply { maxLines = 1 })
+            words.addView(label(course(s), 13f, MUTED).apply { setPadding(0, px(2), 0, 0) })
+            row.addView(words, LinearLayout.LayoutParams(0, -2, 1f))
+            if (prefs.flag("plates", true)) s.plate?.let { row.addView(plateView(it)) }
+            row.addView(label(s.speed?.let { kmh(it) } ?: "", 17f, if (s.still) WHITE else GREEN, bold).apply { gravity = Gravity.END }, LinearLayout.LayoutParams(px(66), -2))
+            row.addView(label(meters(s.distance!!), 21f, TEXT, bold).apply { gravity = Gravity.END }, LinearLayout.LayoutParams(px(52), -2))
             l.addView(row)
         }
     }
@@ -602,7 +655,6 @@ class MainActivity : ComponentActivity() {
         col.addView(acc)
         col.addView(label(t("Presné vidí ďalej, ale viac hreje telefón.", "Precise sees further but heats the phone more."), 14f, MUTED).apply { setPadding(0, px(8), 0, 0) })
 
-        title(t("Zobrazenie a zvuk", "Display and sound"))
         fun row(key: String, def: Boolean, name: String, info: String, after: () -> Unit = {}) {
             val r = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; minimumHeight = px(64) }
             val words = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -615,17 +667,21 @@ class MainActivity : ComponentActivity() {
             r.setOnClickListener { s.toggle() }
             col.addView(r)
         }
+        title(t("Autá a motorky", "Cars and motorbikes"))
+        row("paint", true, t("Farba auta", "Car colour"), t("Napríklad Auto, červené", "For example Car, red"))
+        row("plates", true, t("Čítať ŠPZ", "Read number plates"), t("Naživo zblízka, nič sa neukladá", "Live, at close range, nothing is stored"))
+        title(t("Zobrazenie a zvuk", "Display and sound"))
+        row("trail", false, t("Stopa pohybu", "Movement trail"), t("Čiara, kadiaľ objekt prešiel", "A line showing where the object went"))
         row("names", true, t("Názvy objektov", "Object names"), t("Pri metroch ukáže aj Auto, Pes, Človek…", "Shows Car, Dog, Person… next to the distance"))
         row("gapSound", true, t("Zvuk pri malom odstupe", "Sound when too close"), t("Nad 30 km/h, keď je odstup pod 1,2 s", "Above 30 km/h when the gap is under 1.2 s"))
         row("zoneSound", true, t("Zvuk pri vstupe do zóny", "Sound when someone enters the zone"), t("Na obrazovke Doma", "On the Home screen"))
         row("night", false, t("Nočný režim", "Night mode"), t("Zosvetlí obraz kamery", "Brightens the camera picture")) { applyNight() }
 
-        col.addView(button(t("Vynulovať počítadlo", "Reset counters"), PANEL, TEXT) { resetWanted = true; closeSettings() },
-            LinearLayout.LayoutParams(-1, px(48)).apply { topMargin = px(16) })
+        col.addView(label(t("Rozpoznávanie: ", "Recognition: ") + String.format(Locale.GERMANY, "%.0f", fps) + t("× za sekundu", "× per second"), 16f).apply { setPadding(0, px(18), 0, 0) })
         val ver = packageManager.getPackageInfo(packageName, 0).versionName
         col.addView(label(t(
-            "Metre a rýchlosť sú orientačný odhad, nie overené meradlo. Obraz ostáva v telefóne.\n\nVisionC8 $ver · © VESPAL s. r. o.\nRozpoznávanie: YOLOX (Megvii, Apache 2.0) · Písmo: Barlow (OFL)",
-            "Distance and speed are estimates, not certified measurements. Video stays on the phone.\n\nVisionC8 $ver · © VESPAL s. r. o.\nRecognition: YOLOX (Megvii, Apache 2.0) · Font: Barlow (OFL)"), 14f, MUTED).apply { setPadding(0, px(20), 0, 0); setLineSpacing(0f, 1.2f) })
+            "Metre a rýchlosť sú orientačný odhad, nie overené meradlo. Obraz ostáva v telefóne, ŠPZ sa nikam neukladajú.\n\nVisionC8 $ver · © VESPAL s. r. o.\nRozpoznávanie: YOLOX (Megvii, Apache 2.0) · ŠPZ: ankandrew (MIT) · Písmo: Barlow (OFL)",
+            "Distance and speed are estimates, not certified measurements. Video stays on the phone, number plates are never stored.\n\nVisionC8 $ver · © VESPAL s. r. o.\nRecognition: YOLOX (Megvii, Apache 2.0) · Plates: ankandrew (MIT) · Font: Barlow (OFL)"), 14f, MUTED).apply { setPadding(0, px(20), 0, 0); setLineSpacing(0f, 1.2f) })
 
         sc.addView(col)
         settings = sc

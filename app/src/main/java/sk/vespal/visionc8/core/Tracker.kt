@@ -35,6 +35,10 @@ class Track(val id: Int, d: Det, f: Frame) {
     val trail = ArrayDeque<FloatArray>()
     var counted = false
     var inZone = 0
+    val plate = PlateVote()
+    val paint = PaintVote()
+    /** -1 = ide oproti nám, 1 = ide rovnakým smerom ako my, 0 = stojí alebo ide do boku */
+    var course = 0; private set
 
     private var vx = 0f
     private var vy = 0f
@@ -106,6 +110,7 @@ class Track(val id: Int, d: Det, f: Frame) {
         // hranica, pod ktorou je to šum: v stoji 2,5 km/h, za jazdy 10 km/h, ďaleko viac
         val dead = (if (moving) 10f else 2.5f) + 0.08f * z
         speed = if (s < dead) 0f else s
+        course = if (s < dead || (!moving && abs(across) > abs(along))) 0 else if (along < 0) -1 else 1
     }
 
     /** Priamka cez merania: [sklon za sekundu, stredná odchýlka]. */

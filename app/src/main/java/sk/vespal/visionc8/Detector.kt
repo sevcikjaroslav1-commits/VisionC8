@@ -24,8 +24,8 @@ class Detector(private val ctx: Context) {
     private var loadedFor: Mode? = null
     private val input: FloatBuffer =
         ByteBuffer.allocateDirect(LONG * SHORT * 3 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
-    private var row = ByteArray(0)
-    private var row2 = ByteArray(0)
+    private var rows = ByteArray(0)
+    private var acc = IntArray(0)
     private var slow = 0
 
     /** priemerný čas jedného rozpoznania v ms */
@@ -95,40 +95,38 @@ class Detector(private val ctx: Context) {
         return found
     }
 
-    /** Zmenší obraz do vstupu modelu (poradie B, G, R, hodnoty 0–255). */
+    /** Zmenší obraz do vstupu modelu (poradie B, G, R, hodnoty 0–255). Pri zmenšovaní priemeruje body. */
     private fun fill(src: ByteBuffer, stride: Int, w: Int, h: Int, inW: Int, inH: Int, scale: Float) {
         val plane = inW * inH
         val dw = min(inW, (w * scale + 0.01f).toInt())
         val dh = min(inH, (h * scale + 0.01f).toInt())
-        if (row.size < w * 4) { row = ByteArray(w * 4); row2 = ByteArray(w * 4) }
+        val n = (1 / scale + 0.01f).toInt().coerceIn(1, 3)
+        if (rows.size < w * 4 * n) rows = ByteArray(w * 4 * n)
+        if (acc.size < dw * 3) acc = IntArray(dw * 3)
+        val colAt = IntArray(dw) { min(w - n, ((it + 0.5f) / scale - n / 2f + 0.5f).toInt().coerceAtLeast(0)) * 4 }
+        val div = 1f / (n * n)
         for (y in 0 until inH) {
             val at = y * inW
             if (y < dh) {
-                val fy = ((y + 0.5f) / scale - 0.5f).coerceIn(0f, h - 1f)
-                val y0 = fy.toInt()
-                val wy = fy - y0
-                read(src, y0 * stride, row, w)
-                read(src, min(h - 1, y0 + 1) * stride, row2, w)
-                for (x in 0 until dw) {
-                    val fx = ((x + 0.5f) / scale - 0.5f).coerceIn(0f, w - 1f)
-                    val x0 = fx.toInt()
-                    val wx = fx - x0
-                    val a = x0 * 4
-                    val b = min(w - 1, x0 + 1) * 4
-                    for (c in 0..2) {
-                        val top = (row[a + c].toInt() and 255) * (1 - wx) + (row[b + c].toInt() and 255) * wx
-                        val bot = (row2[a + c].toInt() and 255) * (1 - wx) + (row2[b + c].toInt() and 255) * wx
-                        input.put((2 - c) * plane + at + x, top * (1 - wy) + bot * wy)
+                val y0 = min(h - n, ((y + 0.5f) / scale - n / 2f + 0.5f).toInt().coerceAtLeast(0))
+                java.util.Arrays.fill(acc, 0)
+                for (j in 0 until n) {
+                    src.position((y0 + j) * stride)
+                    src.get(rows, 0, w * 4)
+                    for (x in 0 until dw) {
+                        var p = colAt[x]
+                        var r = 0; var g = 0; var b = 0
+                        for (i in 0 until n) {
+                            r += rows[p].toInt() and 255; g += rows[p + 1].toInt() and 255; b += rows[p + 2].toInt() and 255
+                            p += 4
+                        }
+                        acc[x * 3] += b; acc[x * 3 + 1] += g; acc[x * 3 + 2] += r
                     }
                 }
+                for (c in 0..2) { val o = c * plane + at; for (x in 0 until dw) input.put(o + x, acc[x * 3 + c] * div) }
             }
-            for (x in (if (y < dh) dw else 0) until inW) for (c in 0..2) input.put(c * plane + at + x, 114f)
+            for (c in 0..2) for (x in (if (y < dh) dw else 0) until inW) input.put(c * plane + at + x, 114f)
         }
-    }
-
-    private fun read(src: ByteBuffer, pos: Int, into: ByteArray, w: Int) {
-        src.position(pos)
-        src.get(into, 0, w * 4)
     }
 
     companion object {

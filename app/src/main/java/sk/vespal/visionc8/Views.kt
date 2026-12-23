@@ -23,8 +23,10 @@ import sk.vespal.visionc8.core.Decoder
 import sk.vespal.visionc8.core.Kind
 import sk.vespal.visionc8.core.Track
 
-const val BG = 0xFF11181A.toInt()
-const val PANEL = 0xFF26343A.toInt()
+const val BG = 0xFF0E1517.toInt()
+const val GLASS = 0xE00E1517.toInt()
+const val EDGE = 0x24FFFFFF
+const val PANEL = 0xFF1C282B.toInt()
 const val TEXT = 0xFFF2F5F4.toInt()
 const val MUTED = 0xFFB7C3C2.toInt()
 const val YELLOW = 0xFFFFD84D.toInt()
@@ -36,9 +38,10 @@ const val WHITE = 0xFFFFFFFF.toInt()
 /** Nemenný obrázok objektu pre kreslenie (sledovanie beží na inom vlákne). */
 class Seen(
     val id: Int, val kind: Kind, val box: Box, val distance: Float?, val side: Float,
-    val speed: Float?, val trail: List<FloatArray>
+    val speed: Float?, val course: Int, val trail: List<FloatArray>,
+    val paint: sk.vespal.visionc8.core.Paint?, val plate: String?
 ) {
-    constructor(t: Track) : this(t.id, t.kind, t.box, t.distance, t.side, t.speed, t.trail.toList())
+    constructor(t: Track) : this(t.id, t.kind, t.box, t.distance, t.side, t.speed, t.course, t.trail.toList(), t.paint.best, t.plate.text)
 
     val vehicle get() = Decoder.vehicle(kind)
     /** Auto priamo pred nami má žltú farbu, ostatné farbu svojej skupiny. */
@@ -52,9 +55,9 @@ fun kmh(v: Float) = "${v.roundToInt()} km/h"
 /** Rámčeky, metre nad objektom, rýchlosť pod objektom, stopa pohybu a zóna. */
 class OverlayView(ctx: Context, private val prefs: Prefs, private val bold: Typeface) : View(ctx) {
     private val dp = resources.displayMetrics.density
-    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2.5f * dp }
+    private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 3f * dp; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND }
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = bold; textSize = 20 * dp; textAlign = Paint.Align.CENTER }
+    private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = bold; textSize = 19 * dp; textAlign = Paint.Align.CENTER }
     private val dash = DashPathEffect(floatArrayOf(9 * dp, 6 * dp), 0f)
     private val path = Path()
     private var seen: List<Seen> = emptyList()
@@ -89,31 +92,51 @@ class OverlayView(ctx: Context, private val prefs: Prefs, private val bold: Type
             line.pathEffect = null
         }
         val names = prefs.flag("names", true)
+        val trails = prefs.flag("trail", false)
+        val plates = prefs.flag("plates", true)
         for (t in seen.sortedByDescending { it.distance ?: 999f }) {
             val l = sx(t.box.l); val r = sx(t.box.r); val top = sy(t.box.t); val bot = sy(t.box.b)
             line.color = t.color
-            if (!t.kind.fixed && t.trail.size > 2) {
+            if (trails && !t.kind.fixed && t.trail.size > 2) {
                 path.rewind()
                 t.trail.forEachIndexed { i, p -> if (i == 0) path.moveTo(sx(p[0]), sy(p[1])) else path.lineTo(sx(p[0]), sy(p[1])) }
                 line.strokeWidth = 1.8f * dp
                 c.drawPath(path, line)
-                line.strokeWidth = 2.5f * dp
+                line.strokeWidth = 3f * dp
             }
-            c.drawRect(l, top, r, bot, line)
-            val label = listOfNotNull(if (names) prefs.name(t.kind) else null, t.distance?.let { meters(it) }).joinToString(" · ")
-            if (label.isNotEmpty()) chip(c, label, (l + r) / 2, top - CHIP * dp, t.color, BG)
-            t.speed?.let { chip(c, kmh(it), (l + r) / 2, bot, BG, if (t.still) WHITE else GREEN) }
+            corners(c, l, top, r, bot)
+            val label = listOfNotNull(if (names) prefs.name(t) else null, t.distance?.let { meters(it) }).joinToString("  ")
+            if (label.isNotEmpty()) chip(c, label, (l + r) / 2, top - (CHIP + 4) * dp, t.color, BG)
+            var y = bot + 4 * dp
+            t.speed?.let { chip(c, kmh(it), (l + r) / 2, y, BG, if (t.still) WHITE else GREEN); y += (CHIP + 3) * dp }
+            if (plates) t.plate?.let { chip(c, it, (l + r) / 2, y, WHITE, BG, 11 * dp) }
         }
     }
 
-    private fun chip(c: Canvas, s: String, cx: Float, top: Float, bg: Int, fg: Int) {
-        val w = text.measureText(s) + 14 * dp
+    private fun chip(c: Canvas, s: String, cx: Float, top: Float, bg: Int, fg: Int, strip: Float = 0f) {
+        val w = text.measureText(s) + 16 * dp + strip
         val left = (cx - w / 2).coerceIn(0f, max(0f, width - w))
         val y = top.coerceIn(0f, max(0f, height - CHIP * dp))
         fill.color = bg
-        c.drawRect(left, y, left + w, y + CHIP * dp, fill)
+        val r = 5 * dp
+        c.drawRoundRect(left, y, left + w, y + CHIP * dp, r, r, fill)
+        if (strip > 0) {                                  // modrý pruh ako na tabuľke
+            fill.color = 0xFF2456B8.toInt()
+            c.drawRoundRect(left, y, left + strip, y + CHIP * dp, r, r, fill)
+            c.drawRect(left + r, y, left + strip, y + CHIP * dp, fill)
+        }
         text.color = fg
-        c.drawText(s, left + w / 2, y + 19f * dp, text)
+        c.drawText(s, left + strip + (w - strip) / 2, y + 19f * dp, text)
+    }
+
+    private fun corners(c: Canvas, l: Float, t: Float, r: Float, b: Float) {
+        val e = min(16 * dp, min(r - l, b - t) * 0.28f)
+        path.rewind()
+        path.moveTo(l, t + e); path.lineTo(l, t); path.lineTo(l + e, t)
+        path.moveTo(r - e, t); path.lineTo(r, t); path.lineTo(r, t + e)
+        path.moveTo(r, b - e); path.lineTo(r, b); path.lineTo(r - e, b)
+        path.moveTo(l + e, b); path.lineTo(l, b); path.lineTo(l, b - e)
+        c.drawPath(path, line)
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -185,7 +208,18 @@ class RadarView(ctx: Context, private val big: Boolean, private val bold: Typefa
             if (t.vehicle) {
                 val w = max(3.5f * dp, 0.95f * m)
                 val len = max(6f * dp, (if (t.kind.height > 2) 8f else 4.3f) * m)
-                c.drawRoundRect(x - w, y - len, x + w, y, 2 * dp, 2 * dp, fill)
+                c.drawRoundRect(x - w, y - len, x + w, y, 3 * dp, 3 * dp, fill)
+                if (big && t.course != 0) {               // šípka smeru jazdy
+                    val from = if (t.course < 0) y + 4 * dp else y - len - 4 * dp
+                    val e = from - t.course * 13 * dp
+                    path.rewind()
+                    path.moveTo(x, from); path.lineTo(x, e)
+                    path.moveTo(x - 5 * dp, e + t.course * 5 * dp); path.lineTo(x, e); path.lineTo(x + 5 * dp, e + t.course * 5 * dp)
+                    val old = line.color
+                    line.color = GREEN; line.strokeWidth = 2.4f * dp
+                    c.drawPath(path, line)
+                    line.color = old; line.strokeWidth = 1.2f * dp
+                }
             } else c.drawCircle(x, y, (if (big) 6 else 4) * dp, fill)
             if (big) {
                 text.textSize = 18 * dp

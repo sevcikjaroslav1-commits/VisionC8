@@ -17,18 +17,18 @@ adb shell am start -W -n $A
 sleep 6; shot 0-uvod
 tap 820 1543
 sleep 20; both 1-kamera
-# skúšobná fotka s autom, psom a bicyklom (z projektu YOLOX)
+# skúšobná fotka s autom a vymyslenou ŠPZ
 adb root; sleep 4
-curl -sfL https://raw.githubusercontent.com/Megvii-BaseDetection/YOLOX/main/assets/dog.jpg -o foto.jpg
+pip install -q pillow --break-system-packages; python3 scripts/foto.py test_014
 D=/data/media/0/Android/data/$P/files
 adb shell am force-stop $P
 adb push foto.jpg /data/local/tmp/foto.jpg
 adb shell "mkdir -p $D; cp /data/local/tmp/foto.jpg $D/foto.jpg; chmod 777 $D; chmod 666 $D/foto.jpg; chown \$(stat -c %u /data/data/$P) $D $D/foto.jpg"
 adb shell am start -W -n $A
 sleep 25; both 2-jazda
-tap 533 2295; both 3-radar
-tap 725 2295; both 4-doma
-tap 926 224; both 5-nastavenia
+tap 540 2287; both 3-radar
+tap 813 2287; both 4-doma
+tap 985 230; both 5-nastavenia
 adb logcat -d > /tmp/log.txt
 grep -E " VisionC8|FATAL|E AndroidRuntime|CameraX" /tmp/log.txt | tail -120 > snimky/log.txt
 cat snimky/log.txt | tail -60
