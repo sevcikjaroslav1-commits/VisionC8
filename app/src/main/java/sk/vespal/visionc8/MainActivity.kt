@@ -6,6 +6,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.hardware.camera2.CameraCharacteristics
@@ -48,6 +50,8 @@ import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
+import java.io.File
+import java.nio.ByteBuffer
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -138,6 +142,7 @@ class MainActivity : ComponentActivity() {
             } ?: hud.setPadding(0, 0, 0, 0)
             i
         }
+        loadTestPhoto()
         buildHud()
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
@@ -164,7 +169,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         hideBars()
         ego.start()
-        if (provider == null && granted(Manifest.permission.CAMERA)) startCamera()
+        if (provider == null && prefs.flag("intro", false) && granted(Manifest.permission.CAMERA)) startCamera()
     }
 
     override fun onPause() {
@@ -190,6 +195,20 @@ class MainActivity : ComponentActivity() {
         } else window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_FULLSCREEN or
             View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
             View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+    }
+
+    /** Iba skúšobná verzia: ak je v priečinku appky foto.jpg, rozpoznáva sa ona namiesto kamery. */
+    private var testPhoto: Bitmap? = null
+    private var testPixels: ByteBuffer? = null
+
+    private fun loadTestPhoto() {
+        if (!packageName.endsWith(".debug")) return
+        val file = File(getExternalFilesDir(null) ?: return, "foto.jpg")
+        if (!file.canRead()) return
+        val b = BitmapFactory.decodeFile(file.path)?.copy(Bitmap.Config.ARGB_8888, false) ?: return
+        testPixels = ByteBuffer.allocateDirect(b.byteCount).also { b.copyPixelsToBuffer(it) }
+        testPhoto = b
+        overlay.photo = b
     }
 
     // ---------- povolenia ----------
@@ -324,12 +343,15 @@ class MainActivity : ComponentActivity() {
         try {
             val d = detector ?: Detector(applicationContext).also { detector = it }
             if (resetWanted) { resetWanted = false; tracker.reset() }
-            val w = img.width; val h = img.height
+            val photo = testPhoto
+            val w = photo?.width ?: img.width
+            val h = photo?.height ?: img.height
             val now = SystemClock.elapsedRealtime()
             val speed = ego.speed
             val head = ego.heading
             val plane = img.planes[0]
-            val dets = d.detect(plane.buffer, plane.rowStride, w, h, groups, mode)
+            val pixels = if (photo != null) testPixels!! else plane.buffer
+            val dets = d.detect(pixels, if (photo != null) w * 4 else plane.rowStride, w, h, groups, mode)
             val tracks = tracker.update(dets, Frame(now, w, h, focalRatio * max(w, h), speed, head))
             val gap = if (tab == Tab.HOME) null else gapWatch.update(tracks, speed, now)
             var visitor: String? = null
@@ -372,10 +394,11 @@ class MainActivity : ComponentActivity() {
         miniRadar?.let { it.range = range; it.show(seen) }
         bigRadar?.let { it.range = range; it.show(seen) }
         if (tab == Tab.RADAR) fillRadarList(seen)
-        speedText?.text = speed?.let { (it * 3.6f).roundToInt().toString() } ?: "–"
-        gpsText?.text = if (speed == null) t("km/h · hľadám GPS", "km/h · no GPS yet") else t("km/h z GPS", "km/h from GPS")
-        countText?.text = listOf(Group.CAR, Group.TRUCK, Group.PERSON).joinToString("   ") { "${prefs.name(it)} ${counts[it] ?: 0}" } +
-            "   ·   " + String.format(Locale.GERMANY, "%.0f/s", fps)
+        put(speedText, speed?.let { (it * 3.6f).roundToInt().toString() } ?: "–")
+        put(gpsText, if (speed == null) t("km/h · hľadám GPS", "km/h · no GPS yet") else t("km/h z GPS", "km/h from GPS"))
+        put(countText, listOf(Group.CAR, Group.TRUCK, Group.PERSON).joinToString("   ") { "${prefs.name(it)} ${counts[it] ?: 0}" } +
+            "   ·   " + String.format(Locale.GERMANY, "%.0f/s", fps))
+        countText?.visibility = View.VISIBLE
         status = when {
             gap != null -> t("Malý odstup: ", "Too close: ") + String.format(Locale.GERMANY, "%.1f s", gap)
             tab == Tab.HOME && now < alarmUntil -> t("V zóne: ", "In zone: ") + (events.firstOrNull()?.substringAfter("  ") ?: "")
@@ -395,8 +418,10 @@ class MainActivity : ComponentActivity() {
         } catch (e: RuntimeException) { /* zvuk nie je dostupný */ }
     }
 
+    private fun put(v: TextView?, s: String) { if (v != null && v.text.toString() != s) v.text = s }
+
     private fun showBanner() {
-        banner?.let { it.text = status; it.visibility = if (status.isEmpty()) View.GONE else View.VISIBLE }
+        banner?.let { put(it, status); it.visibility = if (status.isEmpty()) View.GONE else View.VISIBLE }
     }
 
     private fun full() = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -441,6 +466,7 @@ class MainActivity : ComponentActivity() {
                     hud.addView(it, at(Gravity.BOTTOM or Gravity.END, b = if (wide) 12 else 118, w = px(128), h = px(128)))
                 }
                 countText = label("", 14f).also {
+                    it.visibility = View.GONE
                     it.background = round(BG); it.setPadding(px(12), px(9), px(12), px(9))
                     hud.addView(it, at(Gravity.BOTTOM or Gravity.START, b = 76))
                 }

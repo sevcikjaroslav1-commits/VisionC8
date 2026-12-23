@@ -2,6 +2,7 @@ package sk.vespal.visionc8
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.DashPathEffect
 import android.graphics.Paint
@@ -60,6 +61,7 @@ class OverlayView(ctx: Context, private val prefs: Prefs, private val bold: Type
     private var imgW = 16f
     private var imgH = 9f
     var showZone = false
+    var photo: Bitmap? = null
     var alarm = false
     var editing = false
     var onZone: () -> Unit = {}
@@ -75,6 +77,7 @@ class OverlayView(ctx: Context, private val prefs: Prefs, private val bold: Type
     private fun sy(v: Float) = (v - imgH / 2) * scale + height / 2f
 
     override fun onDraw(c: Canvas) {
+        photo?.let { c.drawBitmap(it, null, RectF(sx(0f), sy(0f), sx(imgW), sy(imgH)), null) }
         if (showZone) {
             val col = if (alarm) RED else ORANGE
             val r = RectF(sx(zone.left * imgW), sy(zone.top * imgH), sx(zone.right * imgW), sy(zone.bottom * imgH))
