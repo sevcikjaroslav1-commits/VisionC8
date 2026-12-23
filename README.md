@@ -1,1 +1,20 @@
 # VisionC8
+
+Natívna Android appka (Kotlin + CameraX), ktorá cez kameru naživo rozpoznáva a sleduje objekty. **Nad objektom** ukazuje vzdialenosť v metroch, **pod objektom** rýchlosť (0 km/h = stojí).
+
+- **Jazda**: živý obraz, vlastná rýchlosť z GPS, malý odstup, počítadlo, malý radar
+- **Radar**: pohľad zhora a zoznam objektov
+- **Doma**: nakreslíš si zónu a appka upozorní, keď do nej vojde človek, zviera alebo auto
+
+Všetko beží v telefóne, appka nemá prístup na internet. Metre a rýchlosť sú **orientačný odhad**, nie overené meradlo.
+
+## Inštalácia do telefónu
+Každý push do `main` zostaví APK a dá ho do **Releases**. V telefóne stiahni `VisionC8-N-telefon.apk` a nainštaluj.
+
+## Google Play
+So secrets `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD` vznikne aj podpísaný `.aab`.
+
+## Použité diela
+Model YOLOX-Tiny a YOLOX-Nano © Megvii, Apache 2.0 (upravený na premenlivú veľkosť vstupu) · ONNX Runtime, MIT · písmo Barlow, SIL OFL
+
+Balík: `sk.vespal.visionc8` · © VESPAL s. r. o.
