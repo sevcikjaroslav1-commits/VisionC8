@@ -2,14 +2,14 @@ package sk.vespal.visionc8.core
 
 /** Skupina objektov = jeden prepínač v nastaveniach a jedna farba rámčeka. */
 enum class Group(val sk: String, val en: String, val color: Int) {
-    CAR("Autá", "Cars", 0xFF5CD0F0.toInt()),
-    TRUCK("Nákladiaky", "Trucks", 0xFF5CD0F0.toInt()),
-    MOTO("Motorky", "Motorbikes", 0xFF5CD0F0.toInt()),
-    PERSON("Ľudia", "People", 0xFFFF9E57.toInt()),
-    BIKE("Bicykle", "Bicycles", 0xFFFF9E57.toInt()),
-    ANIMAL("Zvieratá", "Animals", 0xFFFF9E57.toInt()),
-    ROAD("Semafory a stopky", "Lights and stop signs", 0xFFFFFFFF.toInt()),
-    THING("Veci v dome", "Household items", 0xFFFFFFFF.toInt())
+    CAR("Autá", "Cars", 0xFF4ADE6A.toInt()),
+    TRUCK("Nákladiaky", "Trucks", 0xFF4ADE6A.toInt()),
+    MOTO("Motorky", "Motorbikes", 0xFF4ADE6A.toInt()),
+    PERSON("Ľudia", "People", 0xFFFF5A47.toInt()),
+    BIKE("Bicykle", "Bicycles", 0xFF5CD0F0.toInt()),
+    ANIMAL("Zvieratá", "Animals", 0xFFFFFFFF.toInt()),
+    ROAD("Semafory a stopky", "Lights and stop signs", 0xFF5CD0F0.toInt()),
+    THING("Veci v dome", "Household items", 0xFF5CD0F0.toInt())
 }
 
 /**

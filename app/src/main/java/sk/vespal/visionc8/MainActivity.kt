@@ -631,7 +631,7 @@ class MainActivity : ComponentActivity() {
         l.addView(label(t("Okolo teba: ", "Around you: ") + near.size, 26f, TEXT, bold).apply { setPadding(0, 0, 0, px(8)) })
         for (s in near) {
             val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(0, px(5), 0, px(5)) }
-            row.addView(View(this).apply { background = round(s.dot, 3) }, LinearLayout.LayoutParams(px(10), px(28)).apply { rightMargin = px(11) })
+            row.addView(View(this).apply { background = round(s.color, 3) }, LinearLayout.LayoutParams(px(10), px(28)).apply { rightMargin = px(11) })
             val words = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
             words.addView(label(prefs.name(s), 16f).apply { maxLines = 1 })
             words.addView(label(course(s), 13f, MUTED).apply { setPadding(0, px(2), 0, 0) })
