@@ -9,6 +9,8 @@ turn() { if [ $1 = 1 ]; then adb emu sensor set acceleration 9.81:0:0; else adb 
 both() { shot "$1"; turn 1; shot "$1-na-sirku"; turn 0; }
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb shell settings put system accelerometer_rotation 1
+adb shell settings put global hide_error_dialogs 1
+sleep 30
 adb install -r -g emulator.apk
 adb logcat -c
 adb shell am start -W -n $A
