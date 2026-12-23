@@ -31,6 +31,14 @@ tap 540 2287; both 3-radar
 tap 813 2287; both 4-doma
 tap 110 230; adb shell input swipe 250 700 850 1500 900; sleep 6; shot 4-zona
 tap 985 230; both 5-nastavenia
+# druhá fotka: pes, bicykel a auto (z projektu YOLOX) – farby na radare
+curl -sfL https://raw.githubusercontent.com/Megvii-BaseDetection/YOLOX/main/assets/dog.jpg -o pes.jpg
+adb shell am force-stop $P
+adb push pes.jpg /data/local/tmp/pes.jpg
+adb shell "cat /data/local/tmp/pes.jpg > $D/foto.jpg"
+adb shell am start -W -n $A
+sleep 25; tap 813 2287; shot 6-pes-doma
+tap 540 2287; shot 6-pes-radar
 adb logcat -d > /tmp/log.txt
 grep -E " VisionC8|FATAL|E AndroidRuntime|CameraX" /tmp/log.txt | tail -120 > snimky/log.txt
 cat snimky/log.txt | tail -60

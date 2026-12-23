@@ -22,6 +22,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 import sk.vespal.visionc8.core.Box
 import sk.vespal.visionc8.core.Decoder
+import sk.vespal.visionc8.core.Group
 import sk.vespal.visionc8.core.Kind
 import sk.vespal.visionc8.core.Track
 
@@ -35,6 +36,7 @@ const val YELLOW = 0xFFFFD84D.toInt()
 const val GREEN = 0xFF7DF08C.toInt()
 const val ORANGE = 0xFFFF9E57.toInt()
 const val RED = 0xFFFF5A47.toInt()
+const val PURPLE = 0xFFB97CFF.toInt()
 const val WHITE = 0xFFFFFFFF.toInt()
 
 /** Nemenný obrázok objektu pre kreslenie (sledovanie beží na inom vlákne). */
@@ -48,8 +50,12 @@ class Seen(
     val vehicle get() = Decoder.vehicle(kind)
     /** Auto priamo pred nami má žltú farbu, ostatné farbu svojej skupiny. */
     val color get() = if (vehicle && distance != null && abs(side) < 1.4f) YELLOW else kind.group.color
-    /** farba na radare: vozidlá svoju, všetko ostatné červené */
-    val dot get() = if (vehicle) color else RED
+    /** farba na radare: vozidlá svoju, ľudia a zvieratá fialovú, ostatné veci červenú */
+    val dot get() = when {
+        vehicle -> color
+        kind.group == Group.PERSON || kind.group == Group.ANIMAL -> PURPLE
+        else -> RED
+    }
     val still get() = (speed ?: 0f) < 0.5f
 }
 
