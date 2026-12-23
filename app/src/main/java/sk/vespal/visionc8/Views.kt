@@ -154,7 +154,7 @@ class RadarView(ctx: Context, private val big: Boolean, private val bold: Typefa
         val pad = (if (big) 24 else 10) * dp
         val cx = width / 2f
         val cy = height - pad
-        val rad = min(height - 2 * pad, (width / 2f - pad / 2) / sin(HALF))
+        val rad = min(height - 2 * pad, (width / 2f - (if (big) 28 * dp else pad / 2)) / sin(HALF))
         if (rad <= 0) return
         val deg = Math.toDegrees(HALF.toDouble()).toFloat()
         fill.color = 0xFF1E2A2D.toInt()

@@ -83,7 +83,6 @@ class MainActivity : ComponentActivity() {
     private var countText: TextView? = null
     private var banner: TextView? = null
     private var listBox: LinearLayout? = null
-    private var zoneButton: TextView? = null
 
     private val main = Handler(Looper.getMainLooper())
     private val worker = Executors.newSingleThreadExecutor()
@@ -105,6 +104,9 @@ class MainActivity : ComponentActivity() {
     private var tone: ToneGenerator? = null
     private var lastGapBeep = 0L
     private var alarmUntil = 0L
+    private var range = 10f
+    private var rangeAt = 0L
+    private var zonePanel: View? = null
     private val events = ArrayList<String>()
     private var askedCamera = false
     private var status = ""
@@ -130,7 +132,7 @@ class MainActivity : ComponentActivity() {
         preview.scaleType = PreviewView.ScaleType.FILL_CENTER
         preview.implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         overlay = OverlayView(this, prefs, bold)
-        overlay.onZone = { zoneButton?.text = t("Nakresliť zónu", "Draw zone") }
+        overlay.onZone = { zonePanel?.visibility = View.VISIBLE }
         hud = FrameLayout(this)
         root.addView(preview, full())
         root.addView(overlay, full())
@@ -390,7 +392,9 @@ class MainActivity : ComponentActivity() {
         }
         overlay.alarm = now < alarmUntil
         overlay.show(seen, w, h)
-        val range = if ((speed ?: 0f) > 4f || seen.any { it.vehicle }) 50f else 10f
+        val far = seen.maxOfOrNull { it.distance ?: 0f } ?: 0f
+        val want = if ((speed ?: 0f) > 4f || far > 23f) 50f else if (far > 9f) 25f else 10f
+        if (want >= range) { range = want; rangeAt = now } else if (now - rangeAt > 3000) range = want
         miniRadar?.let { it.range = range; it.show(seen) }
         bigRadar?.let { it.range = range; it.show(seen) }
         if (tab == Tab.RADAR) fillRadarList(seen)
@@ -402,6 +406,7 @@ class MainActivity : ComponentActivity() {
         status = when {
             gap != null -> t("Malý odstup: ", "Too close: ") + String.format(Locale.GERMANY, "%.1f s", gap)
             tab == Tab.HOME && now < alarmUntil -> t("V zóne: ", "In zone: ") + (events.firstOrNull()?.substringAfter("  ") ?: "")
+            overlay.editing -> t("Ťahaj prstom po obraze", "Drag on the picture")
             else -> ""
         }
         if (gap != null && prefs.flag("gapSound", true) && now - lastGapBeep > 4000) {
@@ -450,9 +455,10 @@ class MainActivity : ComponentActivity() {
 
     private fun buildHud() {
         hud.removeAllViews()
-        bigRadar = null; miniRadar = null; speedText = null; gpsText = null; countText = null; listBox = null; zoneButton = null
+        bigRadar = null; miniRadar = null; speedText = null; gpsText = null; countText = null; listBox = null; zonePanel = null
         val wide = resources.configuration.screenWidthDp > resources.configuration.screenHeightDp
         overlay.showZone = tab == Tab.HOME
+        hud.setBackgroundColor(if (tab == Tab.RADAR) BG else 0)
         overlay.editing = false
 
         when (tab) {
@@ -493,9 +499,10 @@ class MainActivity : ComponentActivity() {
                 val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
                 listBox = list
                 side.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, px(if (wide) 130 else 96)).apply { topMargin = px(8) })
-                zoneButton = button(t("Nakresliť zónu", "Draw zone"), TEXT, BG) {
+                zonePanel = side
+                button(t("Nakresliť zónu", "Draw zone"), TEXT, BG) {
                     overlay.editing = true
-                    zoneButton?.text = t("Ťahaj prstom po obraze", "Drag on the picture")
+                    side.visibility = View.GONE
                 }.also { side.addView(it, LinearLayout.LayoutParams(-1, px(48)).apply { topMargin = px(8) }) }
                 if (wide) hud.addView(side, at(Gravity.TOP or Gravity.END, tp = 72, w = px(220)))
                 else hud.addView(side, at(Gravity.BOTTOM or Gravity.START, b = 76, w = -1))

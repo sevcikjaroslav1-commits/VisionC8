@@ -5,10 +5,10 @@ A=$P/sk.vespal.visionc8.MainActivity
 mkdir -p snimky
 shot() { adb exec-out screencap -p > "snimky/$1.png"; }
 tap() { adb shell input tap $1 $2; sleep 4; }          # súradnice pre pixel_6 na výšku
-turn() { adb shell settings put system user_rotation $1; sleep 7; }
+turn() { if [ $1 = 1 ]; then adb emu sensor set acceleration 9.81:0:0; else adb emu sensor set acceleration 0:9.81:0; fi; sleep 7; }
 both() { shot "$1"; turn 1; shot "$1-na-sirku"; turn 0; }
 adb shell settings put secure immersive_mode_confirmations confirmed
-adb shell settings put system accelerometer_rotation 0
+adb shell settings put system accelerometer_rotation 1
 adb install -r -g emulator.apk
 adb logcat -c
 adb shell am start -W -n $A
@@ -26,7 +26,7 @@ adb shell am start -W -n $A
 sleep 25; both 2-jazda
 tap 533 2295; both 3-radar
 tap 725 2295; both 4-doma
-tap 960 85; both 5-nastavenia
+tap 926 224; both 5-nastavenia
 adb logcat -d > /tmp/log.txt
 grep -E " VisionC8|FATAL|E AndroidRuntime|CameraX" /tmp/log.txt | tail -120 > snimky/log.txt
 cat snimky/log.txt | tail -60
